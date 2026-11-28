@@ -2,6 +2,9 @@
 
 - Round 13 live proof (tip 35c7bf3): real OpenCode four-lane run, 4/4 subtasks succeeded with non-empty files_changed/diff, merged branch passes scratch-crate tests 3/0; see docs/runs/clean1-live-r13c/README.md. Earlier cold-start race fixed by D-RN-OC-COLDSTART-1.
 
+## ENGINE H1 step 11 — tests split — 2026-11-29
+- `crates/warshad/src/tests/mod.rs` 9,376 -> 605 lines; the eight inline modules are now files (c34c1b0) and the free tests/helpers live in 14 thematic files (d47d97f); largest new file 810 lines. Decision `D-RN-ENGINE-H1T-1`. Pure move: sorted test leaf names identical (357 before and after), 211/211 `fn` items, 134/134 test fns; only mechanical differences are `pub(super)` on the shared `log_capture.rs` items and rustfmt re-wraps of 6 expressions after unindenting. Gates on d47d97f (`CARGO_TARGET_DIR=/home/moe/tools/target-h1t`): fmt ok, `cargo clippy -q -p warshad --all-targets -- -D warnings` 0, `cargo test -p warshad --lib` 353 passed / 0 failed / 4 ignored, `cargo test -p warshad --no-fail-fast` 448 passed / 0 failed / 5 ignored, `check-engineering-policy.mjs` 8/0. Step 12: `lib.rs` (300 lines of declarations/re-exports) needed no change. Not run: workspace-wide tests, JS/TS, e2e x10. Branch `r-next/engine-h1t`, nothing pushed.
+
 ## FIX — OpenCode cold-start race retry (D-RN-OC-COLDSTART-1) — 2026-11-28
 - Branch `r-next/oc-cold-start` (base 12e06b5): `crates/warsha-backends/src/lib.rs` `CliBackend::execute` now retries (max 3 attempts, 400ms*attempt + jitter) only the OpenCode `account_state already exists` / `exited before reporting readiness` startup failure when the workspace is unchanged; everything else is unchanged. Tests in `tests::cold_start`. Local only, nothing pushed.
 
