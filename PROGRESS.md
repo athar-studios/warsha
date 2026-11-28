@@ -1,5 +1,11 @@
 # PROGRESS.md — Warsha Build Log
 
+## FIXES COMPLETE — ENGINE H1 (WarshaRpc decomposition) — 2026-11-29
+- All planned steps done on `r-next/integration`: impl moved to `rpc_impl.rs` (88232eb), helpers (cab4bda), providers (23ad46b), e/f/g (e00d8ee), h/j/k (afb98e5), tests split (c34c1b0, d47d97f; merged ff at ba4123c). Step 12 needed no change: `crates/warshad/src/lib.rs` is 300 lines of mod declarations/re-exports; `rpc_impl.rs` is a thin trait impl (1311 lines) delegating to `rpc_*.rs`; `tests/mod.rs` 9,376 -> 605 lines (largest new test file 810).
+- Gates at ba4123c on fresh `CARGO_TARGET_DIR=/home/moe/tools/target-h1fin`, `TMPDIR=/home/moe/tools/tmp-h1fin`: `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -D warnings` 0; `cargo test --workspace --no-fail-fast` 70 targets, 1500 passed / 0 failed / 13 ignored; `e2e_real_arabic_request` x10 all exit 0; `node scripts/check-engineering-policy.mjs` 8 checks, 0 failures. warshad lib test leaf-name list identical before/after (357). JS gates not re-run (Rust test-only change since the last JS gate run).
+- Judge: tests split PASS 9/10 (`/home/moe/tools/judge-archive/judge-h1t.md`; structural + fmt/clippy, no full test run by the Judge). Earlier steps: judge-h1efg.md (10/10), judge-h1hjk.md (10/10), judge-h1d-providers.md (93/100).
+- `main` untouched at 5f4b742; nothing pushed/tagged/published; onboarding merges still frozen. Stopping for external review.
+
 - Round 13 live proof (tip 35c7bf3): real OpenCode four-lane run, 4/4 subtasks succeeded with non-empty files_changed/diff, merged branch passes scratch-crate tests 3/0; see docs/runs/clean1-live-r13c/README.md. Earlier cold-start race fixed by D-RN-OC-COLDSTART-1.
 
 ## ENGINE H1 step 11 — tests split — 2026-11-29
