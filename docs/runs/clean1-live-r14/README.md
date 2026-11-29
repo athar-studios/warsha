@@ -10,7 +10,7 @@ Result: run reached `feedback completed`. All 4 subtasks `succeeded`, each persi
 (`src/scaffold.rs`, `src/domain.rs`, `src/engine.rs`, `src/provider.rs`); 0 failed SessionEnded events (no
 cold-start retry needed this time). The run worktree held the four merged modules; the integration
 checkout stayed clean. The four modules copied into a scratch crate with a test module: 4 tests passed
-(`scratch-test.log`: add saturation, Money::checked_add overflow, apply_fee 10000/250 -> Some(10250) and
+(`scratch-test.txt`: add saturation, Money::checked_add overflow, apply_fee 10000/250 -> Some(10250) and
 bps>10000 -> None, RateSource impl).
 
 Limits: lane output is only compile/unit checked in a scratch crate, not by a Warsha review stage (review

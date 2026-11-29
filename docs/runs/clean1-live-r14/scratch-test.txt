@@ -1,0 +1,18 @@
+   Compiling proofcalc_scratch v0.0.0 (/home/moe/tools/live-r14/scratch)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/lib.rs (/home/moe/tools/live-r14/scratch-target/debug/deps/proofcalc_scratch-7fb8796e3e08293c)
+
+running 4 tests
+test tests::add_saturates ... ok
+test tests::money_overflow ... ok
+test tests::fee ... ok
+test tests::rate ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests proofcalc_scratch
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
