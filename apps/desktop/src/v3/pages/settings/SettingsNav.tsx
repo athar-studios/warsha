@@ -17,6 +17,7 @@ import {
   IconSparkle,
   IconTerminal,
   IconWallet,
+  radioActivation,
   TextField,
 } from '@warsha/ui/v3';
 import React from 'react';
@@ -152,7 +153,7 @@ export function SettingsNav({
               aria-checked={layer === 'quick'}
               data-action="settings.layer.quick"
               className="v3-settings-segmented-item"
-              onClick={() => onLayerChange('quick')}
+              {...radioActivation(() => onLayerChange('quick'))}
               style={{ flex: 1 }}
             >
               {t('settings.layer.quick')}
@@ -163,7 +164,7 @@ export function SettingsNav({
               aria-checked={layer === 'developers'}
               data-action="settings.layer.advanced"
               className="v3-settings-segmented-item"
-              onClick={() => onLayerChange('developers')}
+              {...radioActivation(() => onLayerChange('developers'))}
               style={{ flex: 1 }}
             >
               {t('settings.layer.advanced')}

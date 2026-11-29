@@ -5,6 +5,7 @@ import {
   Banner,
   Button,
   ListRow,
+  radioActivation,
   SettingsSection,
   Skeleton,
   TextField,
@@ -186,7 +187,7 @@ export function GeneralSection(): React.ReactElement {
               data-action="settings.language.set"
               data-value="ar"
               className="v3-settings-segmented-item"
-              onClick={() => handleLanguageChange('ar')}
+              {...radioActivation(() => handleLanguageChange('ar'))}
             >
               {t('settings.general.language.ar')}
             </button>
@@ -197,7 +198,7 @@ export function GeneralSection(): React.ReactElement {
               data-action="settings.language.set"
               data-value="en"
               className="v3-settings-segmented-item"
-              onClick={() => handleLanguageChange('en')}
+              {...radioActivation(() => handleLanguageChange('en'))}
             >
               {t('settings.general.language.en')}
             </button>
@@ -220,7 +221,7 @@ export function GeneralSection(): React.ReactElement {
               data-action="settings.theme.set"
               data-value="light"
               className="v3-settings-segmented-item"
-              onClick={() => handleThemeChange('light')}
+              {...radioActivation(() => handleThemeChange('light'))}
             >
               {t('settings.general.theme.light')}
             </button>
@@ -231,7 +232,7 @@ export function GeneralSection(): React.ReactElement {
               data-action="settings.theme.set"
               data-value="dark"
               className="v3-settings-segmented-item"
-              onClick={() => handleThemeChange('dark')}
+              {...radioActivation(() => handleThemeChange('dark'))}
             >
               {t('settings.general.theme.dark')}
             </button>
@@ -242,7 +243,7 @@ export function GeneralSection(): React.ReactElement {
               data-action="settings.theme.set"
               data-value="system"
               className="v3-settings-segmented-item"
-              onClick={() => handleThemeChange('system')}
+              {...radioActivation(() => handleThemeChange('system'))}
             >
               {t('settings.general.theme.system')}
             </button>
@@ -265,7 +266,7 @@ export function GeneralSection(): React.ReactElement {
               data-action="settings.mode-default.set"
               data-value="simple"
               className="v3-settings-segmented-item"
-              onClick={() => handleModeChange('simple')}
+              {...radioActivation(() => handleModeChange('simple'))}
             >
               {t('settings.general.mode.simple')}
             </button>
@@ -276,7 +277,7 @@ export function GeneralSection(): React.ReactElement {
               data-action="settings.mode-default.set"
               data-value="factory"
               className="v3-settings-segmented-item"
-              onClick={() => handleModeChange('factory')}
+              {...radioActivation(() => handleModeChange('factory'))}
             >
               {t('settings.general.mode.factory')}
             </button>
@@ -287,7 +288,7 @@ export function GeneralSection(): React.ReactElement {
               data-action="settings.mode-default.set"
               data-value="advanced"
               className="v3-settings-segmented-item"
-              onClick={() => handleModeChange('developers')}
+              {...radioActivation(() => handleModeChange('developers'))}
             >
               {t('settings.general.mode.advanced')}
             </button>

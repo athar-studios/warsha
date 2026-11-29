@@ -20,7 +20,10 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     include: ['src/**/*.test.{ts,tsx}'],
-    setupFiles: ['@testing-library/jest-dom/vitest'],
+    setupFiles: [
+      '@testing-library/jest-dom/vitest',
+      path.resolve(__dirname, '../../packages/ui/src/test/pointerEventPolyfill.ts'),
+    ],
     // Component tests mount the whole app and await daemon wiring. `pnpm -r test` runs eight
     // workspaces in parallel and starves the 5 s default: AppWiring (routines) and
     // ModelsSettings (add form) timed out at exactly 5000 ms twice, while the same desktop suite

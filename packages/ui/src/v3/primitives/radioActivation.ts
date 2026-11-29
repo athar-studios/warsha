@@ -1,0 +1,70 @@
+// packages/ui/src/v3/primitives/radioActivation.ts — CLEAN-16: activate a radio-like button once per gesture.
+//
+// Why not `onClick` alone: a `click` is only dispatched when pointerdown and pointerup land on the SAME element.
+// On Windows WebView2 owner hands-on reports showed segmented/radio buttons ignoring real mouse clicks while the
+// keyboard worked, i.e. the click was dropped between down and up (element replaced by a re-render, or focus moved).
+// So the choice is made on the primary-button `pointerdown` — the moment the owner commits to the press — and ALSO
+// on `click`, which still covers keyboard-synthesised clicks, assistive tech and any environment that does not
+// deliver pointer events. The click that directly follows an already-handled pointerdown is swallowed, so the
+// handler runs exactly once per physical gesture.
+
+import type React from 'react';
+
+/** A mouse click always carries `detail >= 1`; keyboard/AT-synthesised clicks carry 0 and need a time window. */
+const SYNTHETIC_CLICK_WINDOW_MS = 1500;
+
+export interface RadioActivationOptions<E extends HTMLElement = HTMLElement> {
+  /** Disabled options never activate (belt and braces: a disabled `<button>` already gets no events). */
+  disabled?: boolean;
+  /** The control's own key handling (arrows/Home/End); runs after the pointer flag is cleared. */
+  onKeyDown?: (event: React.KeyboardEvent<E>) => void;
+}
+
+export interface RadioActivationProps<E extends HTMLElement = HTMLElement> {
+  onPointerDown: (event: React.PointerEvent<E>) => void;
+  onClick: (event: React.MouseEvent<E>) => void;
+  /** Clears the pointer-handled flag so a keyboard press after a click-less pointerdown is never swallowed, then
+   *  forwards to `options.onKeyDown`. */
+  onKeyDown: (event: React.KeyboardEvent<E>) => void;
+}
+
+/**
+ * Props for ONE radio-like `<button>`. Spread them on the element: `{...radioActivation(() => pick(v))}`.
+ * Pure (no hooks), so it is safe inside `.map()`; the per-element "pointerdown already handled" flag lives in a
+ * closure created per render and is stored on a module-level WeakMap keyed by the DOM element, so a re-render
+ * that creates a new closure still recognises the follow-up click on the same element.
+ */
+const handledAt = new WeakMap<EventTarget, number>();
+
+export function radioActivation<E extends HTMLElement = HTMLElement>(
+  onActivate: () => void,
+  options: RadioActivationOptions<E> = {}
+): RadioActivationProps<E> {
+  const { disabled = false, onKeyDown } = options;
+
+  return {
+    onPointerDown: (event) => {
+      if (disabled) return;
+      // Primary button only: right/middle presses (and the 0 of touch/pen contact) — `button === 0`.
+      if (event.button !== 0) return;
+      handledAt.set(event.currentTarget, Date.now());
+      onActivate();
+    },
+    onClick: (event) => {
+      if (disabled) return;
+      const at = handledAt.get(event.currentTarget);
+      if (at !== undefined) {
+        handledAt.delete(event.currentTarget);
+        // The click that completes an already-handled pointer press: swallow it. A held mouse press can be
+        // arbitrarily long, so a real mouse click (`detail > 0`) is always the follow-up; a synthetic one
+        // (`detail === 0`) is only the follow-up inside a short window.
+        if (event.detail > 0 || Date.now() - at <= SYNTHETIC_CLICK_WINDOW_MS) return;
+      }
+      onActivate();
+    },
+    onKeyDown: (event) => {
+      handledAt.delete(event.currentTarget);
+      onKeyDown?.(event);
+    },
+  };
+}

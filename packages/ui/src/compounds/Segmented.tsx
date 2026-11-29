@@ -11,10 +11,14 @@
 // move focus inside the group (mirrored from the document direction by `directionOf`, never from an `rtl`
 // prop), Tab leaves the group in one step, and `pointer: coarse` raises every option to the 44px floor
 // through `.warsha-control` in `tokens.css`.
+//
+// CLEAN-16: an option activates on primary-button pointerdown AND on click, once per gesture
+// (`../v3/primitives/radioActivation`), so a click that WebView2 drops between down and up still selects.
 
 import React, { useCallback } from 'react';
 
 import { aliasVar, colorVar, fontSize, radius, shadow, size, space } from '../tokens';
+import { radioActivation } from '../v3/primitives/radioActivation';
 
 import {
   arrowStep,
@@ -93,7 +97,7 @@ export function Segmented({
             type="button"
             aria-pressed={pressed}
             disabled={disabled}
-            onClick={() => onChange(option.value)}
+            {...radioActivation(() => onChange(option.value), { disabled })}
             className={cx(
               CONTROL_CLASS,
               groupSize === 'sm' && CONTROL_COMPACT_CLASS,

@@ -8,6 +8,7 @@ import {
   IconButton,
   IconInbox,
   IconSettings,
+  radioActivation,
   ToastProvider,
   TopBar,
   useToast,
@@ -378,8 +379,9 @@ export function Frame({ children }: FrameProps): React.ReactElement {
           aria-checked={mode === 'simple'}
           tabIndex={mode === 'simple' ? 0 : -1}
           data-action="frame.mode.simple"
-          onClick={() => handleSwitchMode('simple')}
-          onKeyDown={(e) => handleModeKeyDown(e, 'simple')}
+          {...radioActivation(() => handleSwitchMode('simple'), {
+            onKeyDown: (e) => handleModeKeyDown(e, 'simple'),
+          })}
           className={`w-segmented__item ${mode === 'simple' ? 'w-segmented__item--selected' : ''}`.trim()}
           style={{
             display: 'inline-flex',
@@ -410,8 +412,9 @@ export function Frame({ children }: FrameProps): React.ReactElement {
           aria-checked={mode === 'factory'}
           tabIndex={mode === 'factory' ? 0 : -1}
           data-action="frame.mode.factory"
-          onClick={() => handleSwitchMode('factory')}
-          onKeyDown={(e) => handleModeKeyDown(e, 'factory')}
+          {...radioActivation(() => handleSwitchMode('factory'), {
+            onKeyDown: (e) => handleModeKeyDown(e, 'factory'),
+          })}
           className={`w-segmented__item ${mode === 'factory' ? 'w-segmented__item--selected' : ''}`.trim()}
           style={{
             display: 'inline-flex',
@@ -442,8 +445,9 @@ export function Frame({ children }: FrameProps): React.ReactElement {
           aria-checked={mode === 'developers'}
           tabIndex={mode === 'developers' ? 0 : -1}
           data-action="frame.mode.advanced"
-          onClick={() => handleSwitchMode('developers')}
-          onKeyDown={(e) => handleModeKeyDown(e, 'developers')}
+          {...radioActivation(() => handleSwitchMode('developers'), {
+            onKeyDown: (e) => handleModeKeyDown(e, 'developers'),
+          })}
           className={`w-segmented__item ${mode === 'developers' ? 'w-segmented__item--selected' : ''}`.trim()}
           style={{
             display: 'inline-flex',

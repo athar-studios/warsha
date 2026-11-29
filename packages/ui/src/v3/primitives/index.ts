@@ -22,3 +22,4 @@ export * from './ProgressBar';
 export * from './Kbd';
 export * from './Divider';
 export * from './VisuallyHidden';
+export * from './radioActivation';
