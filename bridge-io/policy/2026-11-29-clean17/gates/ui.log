@@ -1,0 +1,100 @@
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+
+ RUN  v2.1.9 /home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/packages/ui
+
+ ✓ src/tokens/contrast.test.ts (9 tests) 21ms
+ ✓ src/v3/tokens/tokens.test.ts (17 tests) 59ms
+ ✓ src/tokens/tokens.test.ts (26 tests) 55ms
+ ✓ src/tokens/tokenDrift.test.ts (35 tests) 376ms
+ ✓ src/v3/primitives/radioGeometry.test.tsx (17 tests) 957ms
+ ✓ src/v3/composites/DecisionCard.test.tsx (5 tests) 983ms
+   ✓ DecisionCard composite > renders question, rationale, consequences and approve button as primary yellow 427ms
+ ✓ src/components/machine.test.tsx (11 tests) 375ms
+ ✓ src/v3/composites/Toast.test.tsx (10 tests) 1268ms
+   ✓ Toast composite > renders Toast standalone item 423ms
+ ✓ src/components/compounds.v2.test.tsx (11 tests) 1403ms
+ ✓ src/components/keyboard.test.tsx (18 tests) 1998ms
+   ✓ Composer keyboard path > sends on Enter and keeps Shift+Enter as a newline 372ms
+ ✓ src/v3/primitives/pointerTrace.test.tsx (8 tests) 362ms
+ ✓ src/v3/primitives/Segmented.test.tsx (12 tests) 695ms
+ ✓ src/components.test.tsx (10 tests) 720ms
+ ✓ src/components/compounds.test.tsx (58 tests) 3792ms
+   ✓ the inventory as a system > writes no physical direction property and needs no mirrored branch 592ms
+   ✓ the inventory as a system > asks every interactive compound for the touch minimum through the token 357ms
+ ✓ src/v3/tokens/contrast.test.ts (50 tests) 46ms
+ ✓ src/v3/primitives/radioGeometry.integration.test.tsx (4 tests) 648ms
+   ✓ Segmented + radioActivation + geometric fallback (CLEAN-17) > a normal real-order click (pointerdown, pointerup, click) fires onChange once 373ms
+ ✓ src/v3/composites/Dialog.test.tsx (4 tests) 496ms
+   ✓ Dialog composite > renders modal dialog with role="dialog" and aria-modal="true" 360ms
+ ✓ src/v3/primitives/radioActivation.test.tsx (6 tests) 597ms
+   ✓ radioActivation (CLEAN-16) > activates once on primary pointerdown, for mouse, pen and touch 376ms
+ ✓ src/v3/composites/DataTable.test.tsx (3 tests) 995ms
+   ✓ DataTable composite > renders table headers with scope="col" and sortable aria-sort 543ms
+ ✓ src/v3/composites/Composer.test.tsx (4 tests) 218ms
+ ✓ src/v3/composites/ProjectSwitcher.test.tsx (3 tests) 439ms
+   ✓ ProjectSwitcher composite > renders current project name and toggles dropdown list 362ms
+ ✓ src/v3/primitives/TextField.test.tsx (5 tests) 489ms
+ ✓ src/v3/composites/Banner.test.tsx (4 tests) 557ms
+   ✓ Banner composite > renders status role for info variant 326ms
+ ✓ src/v3/primitives/Tooltip.test.tsx (3 tests) 534ms
+   ✓ Tooltip primitive > shows tooltip content on hover after delay 428ms
+ ✓ src/v3/icons/icons.test.tsx (6 tests) 349ms
+ ✓ src/v3/primitives/Button.test.tsx (5 tests) 581ms
+   ✓ Button primitive > renders children with data-variant 351ms
+ ✓ src/v3/composites/ActivityFeed.test.tsx (2 tests) 398ms
+   ✓ ActivityFeed composite > renders live polite region and event stream grouped by stage 369ms
+ ✓ src/v3/composites/PreviewCard.test.tsx (3 tests) 267ms
+ ✓ src/v3/composites/AppFrame.test.tsx (3 tests) 311ms
+ ✓ src/v3/composites/ModelPicker.test.tsx (2 tests) 517ms
+ ✓ src/v3/primitives/Combobox.test.tsx (4 tests) 565ms
+ ✓ src/v3/composites/Menu.test.tsx (2 tests) 693ms
+   ✓ Menu composite > opens menu with role="menu" and role="menuitem" elements 623ms
+ ✓ src/v3/composites/SideNav.test.tsx (2 tests) 700ms
+   ✓ SideNav composite > renders items with aria-current="page" on the active item 610ms
+ ✓ src/v3/primitives/Tabs.test.tsx (3 tests) 389ms
+ ✓ src/v3/composites/Sheet.test.tsx (3 tests) 449ms
+   ✓ Sheet composite > renders modal sheet with role="dialog" and aria-modal="true" 335ms
+ ✓ src/v3/composites/TopBar.test.tsx (3 tests) 467ms
+ ✓ src/v3/composites/ListRow.test.tsx (3 tests) 412ms
+ ✓ src/v3/composites/Card.test.tsx (3 tests) 480ms
+ ✓ src/v3/composites/BudgetField.test.tsx (2 tests) 601ms
+   ✓ BudgetField composite > renders presets and isolated LTR currency prefix 558ms
+ ✓ src/v3/primitives/TextArea.test.tsx (3 tests) 387ms
+   ✓ TextArea primitive > submits on Enter only when onEnter is configured 315ms
+ ✓ src/v3/primitives/Select.test.tsx (3 tests) 510ms
+   ✓ Select primitive > renders required label and options 438ms
+ ✓ src/v3/composites/Stepper.test.tsx (2 tests) 329ms
+ ✓ src/v3/composites/Transcript.test.tsx (2 tests) 422ms
+ ✓ src/v3/primitives/ProgressBar.test.tsx (3 tests) 378ms
+ ✓ src/v3/primitives/IconButton.test.tsx (3 tests) 514ms
+   ✓ IconButton primitive > renders with required label as aria-label 389ms
+ ✓ src/v3/primitives/Radio.test.tsx (3 tests) 177ms
+ ✓ src/v3/composites/DiffView.test.tsx (2 tests) 324ms
+ ✓ src/v3/composites/CodeView.test.tsx (2 tests) 317ms
+ ✓ src/v3/primitives/Switch.test.tsx (3 tests) 462ms
+   ✓ Switch primitive > renders with role="switch" and aria-checked 411ms
+ ✓ src/v3/composites/QrCode.test.tsx (2 tests) 632ms
+   ✓ QrCode composite > renders SVG QR image and pairing code string 468ms
+ ✓ src/v3/primitives/Checkbox.test.tsx (3 tests) 834ms
+   ✓ Checkbox primitive > renders required label 608ms
+ ✓ src/v3/primitives/Skeleton.test.tsx (3 tests) 109ms
+ ✓ src/v3/primitives/Link.test.tsx (3 tests) 440ms
+   ✓ Link primitive > renders inline link with href 364ms
+ ✓ src/v3/primitives/StatusPill.test.tsx (3 tests) 348ms
+ ✓ src/v3/composites/KeyValue.test.tsx (2 tests) 629ms
+   ✓ KeyValue composite > handles copy action and triggers callback 523ms
+ ✓ src/v3/composites/SettingsSection.test.tsx (1 test) 206ms
+ ✓ src/v3/primitives/RoleMark.test.tsx (3 tests) 173ms
+ ✓ src/v3/composites/CopyField.test.tsx (1 test) 244ms
+ ✓ src/v3/primitives/Spinner.test.tsx (3 tests) 582ms
+   ✓ Spinner primitive > renders role="progressbar" with default label 518ms
+ ✓ src/v3/composites/EmptyState.test.tsx (1 test) 495ms
+   ✓ EmptyState composite > renders title, description and action 479ms
+ ✓ src/v3/primitives/Badge.test.tsx (3 tests) 169ms
+ ✓ src/index.test.tsx (3 tests) 262ms
+
+ Test Files  62 passed (62)
+      Tests  436 passed (436)
+   Start at  16:18:13
+   Duration  31.64s (transform 5.83s, setup 47.61s, collect 24.74s, tests 34.21s, environment 117.97s, prepare 23.04s)
+

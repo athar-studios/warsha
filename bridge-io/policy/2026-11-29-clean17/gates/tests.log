@@ -1,0 +1,2249 @@
+   Compiling cfg-if v1.0.5
+   Compiling pin-project-lite v0.2.17
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling libc v0.2.191
+   Compiling serde_core v1.0.229
+   Compiling once_cell v1.21.4
+   Compiling typenum v1.20.1
+   Compiling bytes v1.12.1
+   Compiling scopeguard v1.2.0
+   Compiling log v0.4.34
+   Compiling futures-core v0.3.34
+   Compiling lock_api v0.4.14
+   Compiling smallvec v1.16.4
+   Compiling equivalent v1.0.3
+   Compiling futures-sink v0.3.34
+   Compiling futures-io v0.3.34
+   Compiling zerofrom v0.1.8
+   Compiling stable_deref_trait v1.2.1
+   Compiling hashbrown v0.17.1
+   Compiling subtle v2.6.1
+   Compiling yoke v0.8.4
+   Compiling cpufeatures v0.2.17
+   Compiling zmij v1.0.23
+   Compiling slab v0.4.12
+   Compiling futures-channel v0.3.34
+   Compiling zerovec v0.11.9
+   Compiling zeroize v1.9.1
+   Compiling futures-task v0.3.34
+   Compiling futures-util v0.3.34
+   Compiling zerocopy v0.8.63
+   Compiling tracing-core v0.1.36
+   Compiling untrusted v0.9.0
+   Compiling generic-array v0.14.7
+   Compiling writeable v0.6.4
+   Compiling litemap v0.8.3
+   Compiling zerotrie v0.2.5
+   Compiling indexmap v2.14.2
+   Compiling utf8_iter v1.0.4
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_locale_core v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling num-traits v0.2.19
+   Compiling percent-encoding v2.3.2
+   Compiling icu_normalizer_data v2.4.0
+   Compiling tracing v0.1.44
+   Compiling icu_properties_data v2.4.0
+   Compiling form_urlencoded v1.2.3
+   Compiling block-buffer v0.10.4
+   Compiling bitflags v2.13.2
+   Compiling iana-time-zone v0.1.65
+   Compiling getrandom v0.2.17
+   Compiling parking_lot_core v0.9.12
+   Compiling errno v0.3.14
+   Compiling socket2 v0.6.5
+   Compiling rand_core v0.6.4
+   Compiling signal-hook-registry v1.4.8
+   Compiling parking_lot v0.12.5
+   Compiling mio v1.2.4
+   Compiling crypto-common v0.1.7
+   Compiling ring v0.17.14
+   Compiling icu_provider v2.4.0
+   Compiling getrandom v0.3.4
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.154
+   Compiling rand_core v0.9.5
+   Compiling tokio v1.54.1
+   Compiling icu_properties v2.4.0
+   Compiling http v1.5.0
+   Compiling rustls-pki-types v1.15.1
+   Compiling rand_core v0.10.1
+   Compiling base64 v0.22.1
+   Compiling getrandom v0.4.3
+   Compiling icu_normalizer v2.4.0
+   Compiling cpufeatures v0.3.1
+   Compiling thiserror v1.0.69
+   Compiling chacha20 v0.10.2
+   Compiling crossbeam-utils v0.8.23
+   Compiling rand v0.10.3
+   Compiling chrono v0.4.45
+   Compiling parking v2.2.1
+   Compiling rustls-webpki v0.103.16
+   Compiling idna_adapter v1.2.2
+   Compiling http-body v1.1.0
+   Compiling idna v1.1.0
+   Compiling digest v0.10.7
+   Compiling ryu v1.0.23
+   Compiling tower-service v0.3.3
+   Compiling serde_urlencoded v0.7.1
+   Compiling httparse v1.10.1
+   Compiling futures-executor v0.3.34
+   Compiling url v2.5.9
+   Compiling uuid v1.29.0
+   Compiling rustls v0.23.46
+   Compiling webpki-roots v1.0.11
+   Compiling tower-layer v0.3.3
+   Compiling http-body-util v0.1.5
+   Compiling sync_wrapper v1.0.2
+   Compiling fnv v1.0.7
+   Compiling try-lock v0.2.5
+   Compiling httpdate v1.0.3
+   Compiling atomic-waker v1.1.2
+   Compiling want v0.3.2
+   Compiling base64 v0.23.1
+   Compiling ipnet v2.12.2
+   Compiling openssl-probe v0.2.2
+   Compiling thiserror v2.0.21
+   Compiling mime v0.3.17
+   Compiling ppv-lite86 v0.2.21
+   Compiling unicase v2.10.0
+   Compiling futures v0.3.34
+   Compiling foreign-types-shared v0.1.1
+   Compiling foreign-types v0.3.2
+   Compiling mime_guess v2.0.5
+   Compiling openssl-sys v0.9.117
+   Compiling byteorder v1.5.0
+   Compiling rand_chacha v0.9.0
+   Compiling rand_chacha v0.3.1
+   Compiling toml_edit v0.19.15
+   Compiling num-integer v0.1.47
+   Compiling rand v0.8.8
+   Compiling rand v0.9.5
+   Compiling openssl v0.10.81
+   Compiling foldhash v0.1.5
+   Compiling allocator-api2 v0.2.21
+   Compiling opaque-debug v0.3.1
+   Compiling bitflags v1.3.2
+   Compiling http-range-header v0.4.2
+   Compiling io-lifetimes v1.0.11
+   Compiling toml v0.5.11
+   Compiling either v1.19.0
+   Compiling hashbrown v0.15.5
+   Compiling socket2 v0.4.10
+   Compiling ulid v1.2.1
+   Compiling digest v0.9.0
+   Compiling warsha-core v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-core)
+   Compiling linux-raw-sys v0.3.8
+   Compiling waker-fn v1.2.0
+   Compiling fastrand v1.9.0
+   Compiling crc-catalog v2.5.0
+   Compiling event-listener v2.5.3
+   Compiling hashlink v0.10.0
+   Compiling async-lock v2.8.0
+   Compiling futures-lite v1.13.0
+   Compiling rustix v0.37.28
+   Compiling proc-macro-crate v0.1.5
+   Compiling crc v3.4.0
+   Compiling proc-macro-crate v1.3.1
+   Compiling tokio-util v0.7.20
+   Compiling tower v0.5.3
+   Compiling enumflags2 v0.6.4
+   Compiling polling v2.8.0
+   Compiling h2 v0.4.20
+   Compiling tokio-stream v0.1.19
+   Compiling tokio-rustls v0.26.6
+   Compiling tower-http v0.6.11
+   Compiling zvariant_derive v2.10.0
+   Compiling memoffset v0.6.5
+   Compiling num-bigint v0.4.8
+   Compiling native-tls v0.2.18
+   Compiling tokio-native-tls v0.3.1
+   Compiling event-listener v5.4.2
+   Compiling concurrent-queue v2.5.0
+   Compiling crossbeam-queue v0.3.14
+   Compiling cipher v0.3.0
+   Compiling crypto-mac v0.11.0
+   Compiling spin v0.9.9
+   Compiling simdutf8 v0.1.5
+   Compiling static_assertions v1.1.0
+   Compiling lazy_static v1.5.1
+   Compiling core_detect v1.0.0
+   Compiling zvariant v2.10.0
+   Compiling encoding_rs v0.8.42
+   Compiling num-rational v0.4.2
+   Compiling hmac v0.11.0
+   Compiling async-io v1.13.0
+   Compiling nix v0.22.3
+   Compiling zbus_macros v1.9.3
+   Compiling anyhow v1.0.104
+   Compiling nb-connect v1.2.0
+   Compiling num-iter v0.1.46
+   Compiling sha2 v0.10.9
+   Compiling num-complex v0.4.6
+   Compiling block-buffer v0.9.0
+   Compiling hex v0.4.3
+   Compiling block-padding v0.2.1
+   Compiling scoped-tls v1.0.1
+   Compiling block-modes v0.8.1
+   Compiling sha2 v0.9.9
+   Compiling hyper v1.12.0
+   Compiling webpki-roots v0.26.11
+   Compiling num v0.4.3
+   Compiling futures-intrusive v0.5.0
+   Compiling hkdf v0.11.0
+   Compiling libsqlite3-sys v0.30.1
+   Compiling aes v0.7.5
+   Compiling linux-raw-sys v0.12.1
+   Compiling zbus v1.9.3
+   Compiling rustix v1.1.6
+   Compiling flume v0.11.1
+   Compiling hyper-util v0.1.21
+   Compiling atoi v2.0.0
+   Compiling fastrand v2.5.0
+   Compiling option-ext v0.2.0
+   Compiling inout v0.1.4
+   Compiling dirs-sys v0.4.1
+   Compiling cipher v0.4.4
+   Compiling universal-hash v0.5.1
+   Compiling sqlx-core v0.8.6
+   Compiling poly1305 v0.8.0
+   Compiling dirs v5.0.1
+   Compiling secret-service v2.0.2
+   Compiling chacha20 v0.9.1
+   Compiling aead v0.5.2
+   Compiling chacha20poly1305 v0.10.1
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling sha1 v0.10.7
+   Compiling miniz_oxide v0.9.1
+   Compiling tempfile v3.27.0
+   Compiling keyring v1.2.1
+   Compiling hyper-rustls v0.27.10
+   Compiling hyper-tls v0.6.0
+   Compiling reqwest v0.12.28
+   Compiling crc32fast v1.5.3
+   Compiling miniz_oxide v0.8.9
+   Compiling flate2 v1.1.10
+   Compiling fdeflate v0.3.7
+   Compiling pxfm v0.1.30
+   Compiling png v0.18.1
+   Compiling byteorder-lite v0.1.0
+   Compiling bytemuck v1.25.2
+   Compiling curve25519-dalek v4.1.3
+   Compiling utf8parse v0.2.2
+   Compiling utf-8 v0.7.6
+   Compiling anstyle-parse v1.0.0
+   Compiling anstyle-query v1.1.5
+   Compiling data-encoding v2.11.1
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling anstyle v1.0.14
+   Compiling regex-syntax v0.8.11
+   Compiling sqlx-sqlite v0.8.6
+   Compiling warsha-providers v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-providers)
+   Compiling x25519-dalek v2.0.1
+   Compiling colorchoice v1.0.5
+   Compiling tungstenite v0.24.0
+   Compiling anstream v1.0.0
+   Compiling strsim v0.11.1
+   Compiling linux-raw-sys v0.4.15
+   Compiling moxcms v0.8.1
+   Compiling regex-automata v0.4.18
+   Compiling clap_lex v1.1.1
+   Compiling clap_builder v4.6.7
+   Compiling tokio-tungstenite v0.24.0
+   Compiling rustix v0.38.44
+   Compiling sharded-slab v0.1.7
+   Compiling axum-core v0.4.5
+   Compiling tracing-serde v0.2.0
+   Compiling matchers v0.2.0
+   Compiling serde_path_to_error v0.1.20
+   Compiling sqlx-macros-core v0.8.6
+   Compiling tracing-log v0.2.0
+   Compiling thread_local v1.1.10
+   Compiling nu-ansi-term v0.50.3
+   Compiling home v0.5.12
+   Compiling matchit v0.7.3
+   Compiling which v6.0.3
+   Compiling tracing-subscriber v0.3.23
+   Compiling image v0.25.10
+   Compiling axum v0.7.9
+   Compiling pin-project v1.1.13
+   Compiling clap v4.6.7
+   Compiling sqlx-macros v0.8.6
+   Compiling jsonrpsee-types v0.26.1
+   Compiling rustc-hash v2.1.3
+   Compiling futures-timer v3.0.4
+   Compiling rustls-native-certs v0.8.5
+   Compiling jsonrpsee-core v0.26.1
+   Compiling soketto v0.8.1
+   Compiling rustls-platform-verifier v0.5.3
+   Compiling sqlx v0.8.6
+   Compiling warsha-store v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-store)
+   Compiling toml_edit v0.25.17+spec-1.1.0
+   Compiling warsha-git v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-git)
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling route-recognizer v0.3.1
+   Compiling proc-macro-crate v3.5.0
+   Compiling qrcode v0.14.1
+   Compiling winnow v0.7.15
+   Compiling jsonrpsee-client-transport v0.26.1
+   Compiling toml_write v0.1.2
+   Compiling warsha-remote v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-remote)
+   Compiling jsonrpsee-proc-macros v0.26.1
+   Compiling jsonrpsee-ws-client v0.26.1
+   Compiling jsonrpsee-http-client v0.26.1
+   Compiling jsonrpsee-server v0.26.1
+   Compiling fs2 v0.4.3
+   Compiling tower v0.4.13
+   Compiling yansi v1.0.1
+   Compiling warsha-pipeline v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-pipeline)
+   Compiling diff v0.1.13
+   Compiling pretty_assertions v1.4.1
+   Compiling warsha-catalog v0.3.0 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-catalog)
+   Compiling jsonrpsee v0.26.1
+   Compiling toml_edit v0.22.27
+   Compiling warsha-relay v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-relay)
+   Compiling toml v0.8.23
+   Compiling warsha-backends v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-backends)
+   Compiling warshad v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warshad)
+   Compiling warsha-cli v0.3.1 (/home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/crates/warsha-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 04s
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_backends-98491a816283f434)
+
+running 70 tests
+test catalog::tests::test_reject_permission_skipping_flag ... ok
+test catalog::tests::test_cli_health_missing_executable ... ok
+test catalog::tests::test_reject_malformed_entry_missing_executable ... ok
+test permissions::tests::full_access_never_ask_bypasses_permissions ... ok
+test permissions::tests::codex_maps_the_sandbox_flag_and_cannot_ask ... ok
+test permissions::tests::read_only_disallows_write_tools_for_claude ... ok
+test permissions::tests::unknown_backends_run_under_their_own_defaults ... ok
+test catalog::tests::test_reject_malformed_entry_unknown_format ... ok
+test fixture::tests::materialize_fixture_writes_the_proofcalc_contracts ... ok
+test catalog::tests::test_no_shipped_catalog_entry_carries_permission_skipping_flag ... ok
+test permissions::tests::matrix_covers_every_axis_pair ... ok
+test catalog::tests::test_claude_and_codex_argv_template_matches ... ok
+test fixture::tests::materialize_fixture_refuses_paths_outside_the_worktree ... ok
+test permissions::tests::workspace_write_ask_for_risky_uses_accept_edits_plus_bridge ... ok
+test permissions::tests::workspace_write_never_ask_uses_prompt_none ... ok
+test catalog::tests::test_reject_malformed_entry_missing_prompt ... ok
+test scripted::tests::a_task_that_names_no_contract_writes_nothing ... ok
+test scripted::tests::scripted_backend_refuses_paths_outside_the_worktree ... ok
+test catalog::tests::test_builtin_catalog_loads_and_validates ... ok
+test tests::a_named_backend_is_returned_even_when_its_cli_is_absent ... ok
+test tests::cli_parsing::test_claude_cli_parse ... ok
+test scripted::tests::the_task_text_selects_the_contract_not_the_path ... ok
+test tests::cold_start::everything_else_is_not_transient ... ok
+test scripted::tests::a_wrong_task_returns_failure_and_writes_no_file ... ok
+test tests::cold_start::the_backoff_grows_with_the_attempt_and_stays_bounded ... ok
+test tests::cold_start::the_two_evidence_failures_are_transient_for_opencode ... ok
+test tests::cli_parsing::test_codex_cli_parse ... ok
+test catalog::tests::test_cli_health_existing_command_git ... ok
+test tests::e4::a_missing_command_is_not_installed ... ok
+test tests::e4::the_prompt_names_the_task_files_and_context ... ok
+test tests::e4::a_killed_cli_keeps_lines_printed_before_the_kill_in_cli_log ... ok
+test tests::cold_start::a_non_transient_failure_is_not_retried ... ok
+test tests::cold_start::another_backend_with_the_same_message_is_not_retried ... ok
+test tests::e4::a_failing_cli_is_an_execution_error_with_its_stderr ... ok
+test tests::e4_coding_cli::log_open_failure_does_not_abort_cli_run ... ok
+test tests::cold_start::a_transient_failure_that_changed_the_workspace_is_not_retried ... ok
+test tests::e4::test_opencode_cli_backend_command_args_and_sandbox_execution ... ok
+test tests::e4::a_fake_cli_receives_the_prompt_and_its_changes_are_reported ... ok
+test tests::e4_coding_cli::test_compute_updated_exclude ... ok
+test tests::e4_coding_cli::cli_run_changing_nothing_reports_no_warsha_in_files_changed_and_clean_git_status ... ok
+test tests::e4_coding_cli::mid_run_log_errors_do_not_abort_run ... ok
+test tests::e4_coding_cli::non_writable_workdir_fails_gracefully_with_clear_error ... ok
+test tests::e4_coding_cli::nested_docs_warsha_notes_is_reported_in_files_changed ... ok
+test tests::e4_coding_cli::test_ensure_git_exclude_non_utf8_leaves_file_untouched ... ok
+test tests::e4_coding_cli::test_is_warsha_internal_path_root_only ... ok
+.warsha/cli.log
+test tests::e4_coding_cli::test_ensure_git_exclude_atomic_and_preserves_user_lines ... ok
+test tests::e4_coding_cli::test_ensure_git_exclude_handles_unterminated_managed_entry ... ok
+test tests::e4_coding_cli::test_ensure_git_exclude_preserves_user_warsha_immediately_after_managed_block ... ok
+test tests::streaming_acceptance::test_claude_stream_fixture_sequence ... ok
+test tests::streaming_acceptance::test_codex_stream_fixture_sequence ... ok
+test tests::streaming_acceptance::test_content_rule_canary ... ok
+test tests::e4_coding_cli::test_ensure_git_exclude_preserves_mixed_line_endings ... ok
+test tests::streaming_acceptance::test_no_stream_telemetry_label ... ok
+test tests::streaming_acceptance::test_opencode_end_to_end_streams_events_and_flags_estimated_usage ... ok
+test tests::streaming_acceptance::test_opencode_stream_fixture_sequence ... ok
+test tests::e4_coding_cli::warsha_config_json_is_reported_in_files_changed ... ok
+test tests::test_builtin_backend ... ok
+test tests::test_cli_backend_check ... ok
+test tests::the_inventory_names_every_backend_and_availability_filters_it ... ok
+test catalog::tests::test_cli_health_timeout_fails_closed ... ok
+test tests::cold_start::a_transient_first_failure_is_retried_and_the_second_attempt_wins ... ok
+test tests::cold_start::the_schema_race_message_is_retried_too ... ok
+test tests::e4_coding_cli::a_cli_reported_cost_counts_toward_the_run_budget ... ok
+test tests::streaming_acceptance::test_killed_cli_leaves_failed_or_stopped_session ... ok
+test tests::streaming_acceptance::test_stalled_stream_does_not_block_run_loop ... ok
+test tests::e4_coding_cli::an_unavailable_coding_backend_fails_the_stage_cleanly ... ok
+test tests::cold_start::three_transient_failures_return_the_error ... ok
+test tests::e4_coding_cli::no_selection_leaves_the_code_stage_on_the_provider ... ok
+test tests::e4_coding_cli::the_code_stage_runs_the_selected_cli_and_reports_its_changes ... ok
+test tests::e4_coding_cli::the_environment_names_the_code_stage_backend ... ok
+
+test result: ok. 70 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.64s
+
+     Running tests/n2_acceptance.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/n2_acceptance-e33fca1f695c4244)
+
+running 5 tests
+test custom_backend_permission_skipping_warning_and_catalog_sweep ... ok
+test detection_marks_installed_and_absent_against_fixture_path ... ok
+test unknown_backend_name_fails_at_run_start_and_never_uses_routed_provider ... ok
+test unmapped_engine_refused_under_read_only_with_backstop_off_and_allowed_with_backstop_on ... ok
+test custom_backend_runs_end_to_end_on_mock_project_and_absent_twin_fails_by_name ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.01s
+
+     Running tests/opencode_harness_proving.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/opencode_harness_proving-d057c389a2654bd2)
+
+running 2 tests
+test untracked_file_written_without_git_add_is_in_the_diff ... ok
+test opencode_backend_on_path_writes_nonempty_rs_into_git_diff ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/opencode_live_capture.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/opencode_live_capture-3ddd5782e4645937)
+
+running 1 test
+test real_opencode_unstaged_hello_is_captured_without_noise ... ignored, owner-authorized live model call only; requires WARSHA_LIVE_OPENCODE and WARSHA_E2E_REAL
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_catalog-7ed5ce6a2fc76821)
+
+running 3 tests
+test tests::test_diff_computation ... ok
+test tests::test_malformed_download ... ok
+test tests::test_custom_model_survives_refresh ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_cli-131b5541e69609fc)
+
+running 16 tests
+test k9::follow_streams_real_events ... ok
+test tests::a_key_less_kind_is_asked_for_no_key_and_never_sends_one ... ok
+test k9::zero_budget_does_not_panic ... ok
+test tests::test_parse_gate_stage ... ok
+test tests::every_human_message_has_two_wordings ... ok
+test tests::only_a_hosted_kind_is_called_with_a_key ... ok
+test tests::the_arabic_refusals_print_as_they_are_written ... ok
+test tests::the_arabic_wordings_print_as_they_are_written ... ok
+test tests::the_refusal_follows_the_locale_and_json_output_does_not ... ok
+test k9::device_id_comes_from_config ... ok
+test tests::a_credential_kind_without_a_key_names_the_kind_and_the_keychain ... ok
+test tests::the_english_wordings_stay_the_machine_contract_sentences ... ok
+test tests::no_human_word_reaches_output_without_a_language_choice ... ok
+test mcp_serve::tests::unknown_tools_and_forbidden_gate_calls_fail_safely ... ok
+test mcp_serve::tests::handshake_notifications_and_tools_list_over_duplex_streams ... ok
+test config_permissions::the_cli_config_is_owner_only ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha-873f7a84e4a22e46)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli_rpc.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/cli_rpc-cb5ff3d7336c366e)
+
+running 5 tests
+test a_token_that_cannot_form_a_header_value_is_rejected_at_construction ... ok
+test no_daemon_listening_reports_not_connected ... ok
+test a_wrong_token_is_refused_by_the_daemon_not_reported_as_offline ... ok
+test status_and_providers_list_succeed_over_the_authenticated_rpc_path ... ok
+test test_daemon_starts_promptly_with_in_memory_secrets ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.43s
+
+     Running tests/cli_rpc_auth.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/cli_rpc_auth-75bd0dc336151915)
+
+running 8 tests
+test new_goes_through_the_liveness_check ... ok
+test status_reports_not_connected_when_nothing_listens ... ok
+test providers_list_with_no_token_is_refused_too ... ok
+test the_rpc_listener_the_cli_is_given_cannot_answer_a_health_get ... ok
+test providers_list_is_refused_with_the_wrong_token ... ok
+test status_reaches_a_running_daemon ... ok
+test daemon_start_completes_promptly_with_in_memory_secrets ... ok
+test providers_list_carries_the_bearer_token_to_the_rpc ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.39s
+
+     Running tests/mcp_serve.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/mcp_serve-defbe8ed13fb8946)
+
+running 2 tests
+test cli_app_serve_mcp_handles_wrong_token_and_offline_daemon_without_leaks ... ok
+test binary_stdio_mcp_round_trip_against_loopback_daemon ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.43s
+
+     Running tests/permission_bridge.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/permission_bridge-19a3f2dc8f838c84)
+
+running 3 tests
+test the_bridge_write_shape_is_one_json_line ... ok
+test a_bridge_ask_reaches_the_daemon_queue_and_a_grant_resolves_it ... ok
+test permissions_ask_registers_into_the_shared_queue ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.34s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_core-8500e1beef9d98b8)
+
+running 36 tests
+test config::tests::custom_backend_definition_validates_and_detects_skip_flags ... ok
+test harness::tests::autonomous_factory_is_the_nine_stage_preset ... ok
+test harness::tests::bundled_harnesses_have_the_seven_presets ... ok
+test harness::tests::graph_gated_caps_repair_at_three_cycles ... ok
+test config::tests::integration_config_defaults_to_all_empty ... ok
+test config::tests::file_shapes_round_trip ... ok
+test plugin::tests::bundled_plugins_ship_the_seven_packs ... ok
+test plugin::tests::every_enabled_stdio_pack_has_a_command ... ok
+test config::tests::integration_status_round_trips_with_details ... ok
+test plugin::tests::plugin_envs_hold_references_not_secrets ... ok
+test rules::tests::any_pattern_matches_everything ... ok
+test rules::tests::prefix_wildcard_matches_the_prefix ... ok
+test plugin::tests::plugins_round_trip_through_json ... ok
+test rules::tests::tool_rules_eval_deny_first_then_ask_then_allow ... ok
+test skill::tests::bundled_skills_ship_eight_superpowers_and_four_anthropic ... ok
+test skill::tests::every_skill_has_real_content ... ok
+test skill::tests::licenses_match_sources ... ok
+test tests::test_event_kind_names_are_unchanged_for_existing_kinds ... ok
+test tests::test_event_kind_run_finished_round_trip ... ok
+test tests::test_gate_state_default ... ok
+test tests::test_gate_wire_names_round_trip ... ok
+test tests::test_is_gate ... ok
+test tests::test_is_warsha_internal_path ... ok
+test tests::test_project_id_unique ... ok
+test tests::test_stage_all_matches_next_chain ... ok
+test tests::test_stage_order ... ok
+test config::tests::custom_model_round_trips_through_json ... ok
+test tests::test_token_usage ... ok
+test tests::test_run_id_unique ... ok
+test plugin::tests::bundled_packs_are_pinned_and_seeded_disabled ... ok
+test skill::tests::skills_round_trip_through_json ... ok
+test rules::tests::exact_pattern_matches_only_that_tool ... ok
+test redaction::tests::redacts_url_query_parameters ... ok
+test rules::tests::project_rule_wins_over_global_except_global_deny ... ok
+test rules::tests::clearing_a_project_override_removes_it ... ok
+test harness::tests::harness_definitions_round_trip_through_json ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_git-e32b633118791597)
+
+running 14 tests
+test tests::run_branch_names_use_the_run_id ... ok
+test tests::project_templates_are_complete ... ok
+test tests::merge_methods_map_to_api_values ... ok
+test tests::scaffold_rejects_paths_that_escape_the_root ... ok
+test tests::github_client_requires_a_token ... ok
+test tests::repository_deserializes_clone_url_and_defaults_when_absent ... ok
+test tests::split_template_understands_owner_repo_references ... ok
+test tests::scaffold_writes_template_files ... ok
+test tests::slugify_branch_name_normalizes_titles ... ok
+test tests::open_rejects_a_missing_directory ... ok
+test tests::commit_rejects_an_empty_message ... ok
+test tests::create_branch_rejects_invalid_names ... ok
+test tests::init_creates_repository_in_temp_dir ... ok
+test tests::github_requests_carry_required_headers ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/create_pr_draft.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/create_pr_draft-8ca29b7f06d6685f)
+
+running 3 tests
+test draft_pr_sends_draft_true_and_parses_it_back ... ok
+test ready_pr_sends_draft_false_and_defaults_a_missing_field ... ok
+test draft_refusal_keeps_the_github_error_shape ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_pipeline-63dfc797534b4a19)
+
+running 622 tests
+test agent_loop::tests::a_new_loop_starts_in_plan_mode_with_empty_stores ... ok
+test agent_loop::tests::a_tool_request_is_read_from_the_turns_first_line ... ok
+test agent_loop::tests::a_tool_request_with_no_executor_wired_reports_that_nothing_ran ... ok
+test agent_loop::tests::agent_mode_asks_the_router_and_uses_its_answer ... ok
+test agent_loop::tests::agent_mode_needs_an_owner_approval ... ok
+test agent_loop::tests::a_known_slash_command_is_detected ... ok
+test agent_loop::tests::a_router_failure_is_reported_in_the_summary ... ok
+test agent_loop::tests::agent_loop_executes_call_tool_and_mutates_backend_kit ... ok
+test agent_loop::tests::a_turn_result_uses_snake_case_on_the_wire ... ok
+test agent_loop::tests::a_file_mentions_content_reaches_the_model_prompt ... ok
+test agent_loop::tests::agent_mode_refuses_disallowed_run_command_via_tool_layer ... ok
+test agent_loop::tests::agent_mode_without_a_router_says_no_model_is_wired ... ok
+test agent_loop::tests::an_empty_input_still_produces_a_turn ... ok
+test agent_loop::tests::a_missing_file_mention_notes_the_failure_and_completes_the_turn ... ok
+test agent_loop::tests::a_tool_turn_names_its_call_on_the_wire ... ok
+test agent_loop::tests::agent_mode_reads_a_file_through_the_tool_layer ... ok
+test agent_loop::tests::a_file_mention_is_recorded_as_read_for_the_guard ... ok
+test agent_loop::tests::agent_mode_writes_a_file_through_the_tool_layer ... ok
+test agent_loop::tests::mcp_approval::a_revoke_takes_effect_on_the_next_call ... ok
+test agent_loop::tests::mcp_approval::allow_once_reaches_the_transport_exactly_once_then_asks_again ... ok
+test agent_loop::tests::mcp_approval::denied_call_reaches_the_transport_zero_times ... ok
+test agent_loop::tests::mcp_approval::a_grant_is_bound_to_run_server_tool_role_and_arguments ... ok
+test agent_loop::tests::mcp_permission::a_loop_with_no_source_asks ... ok
+test agent_loop::tests::mcp_approval::question_text_does_not_instruct_a_cli_command ... ok
+test agent_loop::tests::an_unknown_slash_command_is_none_and_says_so ... ok
+test agent_loop::tests::a_long_file_mention_is_compressed_in_the_prompt ... ok
+test agent_loop::tests::mcp_permission::allow_calls_the_transport_exactly_once ... ok
+test agent_loop::tests::agent_mode_runs_a_command_through_the_tool_layer ... ok
+test agent_loop::tests::parse_call_tool_and_call_mcp ... ok
+test agent_loop::tests::mcp_permission::auto_discovery_checks_the_resolved_server ... ok
+test agent_loop::tests::mcp_permission::deny_never_reaches_the_transport ... ok
+test agent_loop::tests::mentions_are_parsed_from_the_input ... ok
+test agent_loop::tests::only_a_turn_that_starts_with_a_verb_is_a_tool_request ... ok
+test agent_loop::tests::non_file_mentions_keep_the_attached_line_without_a_read ... ok
+test agent_loop::tests::plan_mode_never_runs_a_tool ... ok
+test agent_loop::tests::plan_mode_returns_a_plan_and_executes_nothing ... ok
+test agent_loop::tests::the_todo_list_records_one_item_per_turn ... ok
+test agent_loop::tests::mcp_permission::ask_queues_one_question_and_never_reaches_the_transport ... ok
+test agent_loop::tests::the_provider_router_adapter_reports_a_role_with_no_route ... ok
+test agent_sessions::e2::a_duplicate_run_is_refused_and_the_first_loop_stays ... ok
+test agent_sessions::e2::a_blank_approver_and_an_unknown_run_are_both_refused ... ok
+test agent_loop::tests::the_context_is_compacted_when_it_passes_the_budget ... ok
+test agent_loop::tests::the_provider_router_adapter_reaches_the_real_router ... ok
+test agent_sessions::e2::removal_drops_the_session ... ok
+test agent_sessions::e2::an_unknown_run_is_not_found ... ok
+test agent_sessions::e2::a_run_switch_sticks_across_turns_and_only_for_that_run ... ok
+test agent_tools::protection_tests::bypass_tests_git_push_compound ... ok
+test agent_tools::protection_tests::bypass_tests_npm_publish_compound ... ok
+test agent_tools::protection_tests::bypass_tests_usr_bin_git_path ... ok
+test agent_tools::protection_tests::bypass_tests_quoted_git_exe ... ok
+test agent_loop::tests::the_loop_owns_the_ask_user_queue_and_the_message_bus ... ok
+test agent_sessions::e2::two_runs_keep_independent_mode_and_context ... ok
+test agent_tools::protection_tests::read_only_refuses_writes_by_name ... ok
+test agent_tools::protection_tests::ask_without_a_run_id_never_registers ... ok
+test agent_tools::protection_tests::no_protection_keeps_today_behaviour ... ok
+test agent_tools::protection_tests::risky_command_under_ask_for_risky_is_refused ... ok
+test agent_tools::protection_tests::risky_command_under_ask_registers_on_the_shared_queue ... ok
+test agent_tools::protection_tests::risky_command_under_never_ask_is_refused ... ok
+test agent_tools::protection_tests::full_access_runs_everything_the_policy_allows ... ok
+test agent_tools::protection_tests::test_cargo_publish_bypass ... ok
+test agent_tools::tests::a_blank_path_and_a_blank_command_are_refused ... ok
+test agent_tools::tests::a_new_executor_denies_every_command_until_an_allowlist_is_installed ... ok
+test agent_tools::tests::a_disabled_executor_overwrites_an_unread_file ... ok
+test agent_tools::tests::a_dotted_path_resolves_inside_the_working_directory ... ok
+test agent_tools::tests::a_poisoned_guard_fails_the_call_instead_of_panicking ... ok
+test agent_tools::tests::a_tool_and_a_result_use_snake_case_on_the_wire ... ok
+test agent_tools::tests::a_read_file_tool_returns_the_file_content ... ok
+test agent_tools::protection_tests::safe_command_under_ask_for_risky_runs ... ok
+test agent_tools::tests::a_write_file_tool_creates_the_parent_directories ... ok
+test agent_tools::protection_tests::test_read_file_symlink_containment ... ok
+test agent_tools::tests::a_read_of_a_missing_file_is_a_failed_result ... ok
+test agent_tools::tests::a_path_outside_the_working_directory_is_refused ... ok
+test agent_tools::tests::a_missing_program_is_a_refusal ... ok
+test agent_tools::tests::an_enforced_executor_allows_a_read_then_write ... ok
+test agent_tools::tests::a_write_file_tool_writes_the_content ... ok
+test agent_tools::tests::an_allowlisted_executor_refuses_shells_and_unlisted_commands ... ok
+test agent_tools::tests::mcp_error_variants_are_byte_identical_to_the_strings_they_replace ... ok
+test agent_tools::tests::an_enforced_executor_creates_a_missing_file_without_a_prior_read ... ok
+test agent_tools::tests::executor_equality_compares_the_working_dir_and_enforcement ... ok
+test agent_tools::tests::an_enforced_executor_refuses_an_unread_write_and_writes_nothing ... ok
+test agent_tools::tests::an_enforced_executor_refuses_an_unread_overwrite_via_the_dotted_path ... ok
+test agent_tools::tests::the_guard_normalises_paths_relative_to_the_working_dir ... ok
+test agent_tools::tests::dangling_symlink_is_refused ... ok
+test agent_tools::tests::symlink_to_etc_is_refused ... ok
+test agent_tools::tests::the_default_executor_writes_without_a_prior_read ... ok
+test agent_workflow::tests::agent_to_plan_is_always_allowed ... ok
+test agent_workflow::tests::ask_user_answers_a_question_once ... ok
+test agent_workflow::tests::ask_user_blocks_the_run_only_for_a_blocking_question ... ok
+test agent_workflow::tests::ask_user_rejects_a_blank_question_or_answer ... ok
+test agent_tools::tests::turning_enforcement_off_restores_unrestricted_writes ... ok
+test agent_tools::tests::symlink_to_parent_dir_is_refused ... ok
+test agent_workflow::tests::compactor_drops_the_summary_before_the_recent_messages ... ok
+test agent_workflow::tests::compactor_keeps_everything_that_fits ... ok
+test agent_workflow::tests::compactor_never_splits_the_newest_message ... ok
+test agent_workflow::tests::compactor_summarizes_the_older_messages ... ok
+test agent_workflow::tests::compressor_counts_lines_of_an_empty_output ... ok
+test agent_workflow::tests::compressor_keeps_output_that_already_fits ... ok
+test agent_workflow::tests::mention_kinds_round_trip_through_names_and_serde ... ok
+test agent_workflow::tests::mention_parser_accepts_the_colon_form_and_dedupes ... ok
+test agent_workflow::tests::compressor_keeps_the_head_and_the_tail ... ok
+test agent_workflow::tests::compressor_handles_tiny_and_zero_ceilings ... ok
+test agent_workflow::tests::mention_parser_ignores_addresses_unknown_kinds_and_bare_kinds ... ok
+test agent_workflow::tests::message_bus_rejects_an_incomplete_message ... ok
+test agent_workflow::tests::mention_parser_reads_every_kind ... ok
+test agent_workflow::tests::message_bus_tracks_unread_messages ... ok
+test agent_workflow::tests::mode_and_transition_use_snake_case_on_the_wire ... ok
+test agent_workflow::tests::plan_to_agent_needs_an_approver ... ok
+test agent_workflow::tests::plan_to_agent_records_the_approval ... ok
+test agent_workflow::tests::same_mode_is_refused_and_keeps_the_history ... ok
+test agent_workflow::tests::skills_round_trip_through_a_registry_without_failing ... ok
+test agent_workflow::tests::slash_commands_filter_for_autocomplete ... ok
+test agent_workflow::tests::slash_commands_register_lookup_and_list_in_order ... ok
+test agent_workflow::tests::slash_commands_reject_bad_names_and_duplicates ... ok
+test agent_workflow::tests::todo_list_pending_counts_open_items_only ... ok
+test agent_workflow::tests::todos_add_update_remove_and_report_their_errors ... ok
+test agent_workflow::tests::token_estimate_is_chars_over_four ... ok
+test backend_kit::tests::add_function_stores_names_and_refuses_repeats ... ok
+test backend_kit::tests::add_rls_policy_refuses_a_blank_or_multi_statement_expression ... ok
+test backend_kit::tests::add_storage_bucket_stores_names_and_refuses_repeats ... ok
+test backend_kit::tests::add_rls_policy_requires_a_table_and_a_unique_name ... ok
+test backend_kit::tests::add_table_refuses_bad_input ... ok
+test backend_kit::tests::add_table_stores_columns_in_order ... ok
+test backend_kit::tests::backend_kind_and_feature_serde_use_snake_case ... ok
+test backend_kit::tests::config_creation_records_kind_url_and_project ... ok
+test backend_kit::tests::config_and_kit_round_trip_through_serde ... ok
+test backend_kit::tests::export_never_lets_a_project_name_end_the_comment ... ok
+test backend_kit::tests::export_to_dir_refuses_a_blank_directory ... ok
+test backend_kit::tests::export_of_an_empty_kit_is_a_header_without_storage ... ok
+test backend_kit::tests::export_generates_create_table_and_rls_statements ... ok
+test backend_kit::tests::feature_list_is_ordered_and_never_empty ... ok
+test backend_kit::tests::identifier_and_type_screens_are_one_table ... ok
+test backend_kit::tests::from_project_builds_a_valid_empty_kit ... ok
+test backend_kit::tests::payments_gate_enable_records_the_owner_and_can_be_closed ... ok
+test backend_kit::tests::payments_gate_requires_an_explicit_approval ... ok
+test backend_kit::tests::export_to_dir_writes_the_dump_to_schema_sql ... ok
+test backend_kit::tests::test_apply_tool_call_mutations ... ok
+test backend_kit::tests::test_backend_mcp_tools_definitions ... ok
+test build_cache::tests::a_cold_store_misses_and_counts_it ... ok
+test build_cache::tests::a_rebuild_replaces_the_entry_and_resets_its_hits ... ok
+test build_cache::tests::a_key_is_complete_only_with_every_scalar ... ok
+test build_cache::tests::clearing_drops_entries_and_counters ... ok
+test build_cache::tests::field_boundaries_do_not_blur ... ok
+test build_cache::tests::invalidate_drops_only_the_named_stage ... ok
+test build_cache::tests::put_then_get_counts_one_hit ... ok
+test build_cache::tests::repeated_hits_accumulate_on_the_entry_and_the_stats ... ok
+test build_cache::tests::key_and_entry_serde_round_trip ... ok
+test build_cache::tests::the_hash_is_stable_and_covers_every_field ... ok
+test agent_tools::tests::the_no_tool_executor_refuses_every_tool ... ok
+test agent_tools::tests::normal_nested_paths_still_work ... ok
+test agent_tools::tests::clones_share_the_read_before_write_guard ... ok
+test agent_tools::tests::a_run_command_tool_reports_a_non_zero_exit_as_a_failed_result ... ok
+test agent_tools::tests::a_run_command_tool_runs_the_command_in_the_working_directory ... ok
+test backend_kit::tests::the_stored_kit_mirrors_its_kind_and_url_into_columns ... ok
+test backend_kit::tests::kit_round_trips_through_the_sqlite_store ... ok
+test backend_kit::tests::saving_a_kit_twice_replaces_it ... ok
+test coding_backend::tests::registry_precedence_and_unknown_error ... ok
+test agent_loop::tests::an_agent_turn_backing_off_holds_no_router_lock ... ok
+test command_policy::a_git_alias_override_that_names_a_program_is_refused ... ok
+test command_policy::a_git_exec_path_argument_is_refused ... ok
+test command_policy::a_producer_past_the_cap_exits_zero_and_is_only_truncated ... ok
+test command_policy::a_sleeping_child_is_killed_at_the_timeout_and_no_process_remains ... ok
+test code_stage_tests::code_stage_env_provider_receives_plan_in_prompt ... ok
+test command_policy::allowed_commands_and_paths_pass_policy_check ... ok
+test command_policy::benign_git_config_overrides_pass_and_program_naming_keys_are_refused ... ok
+test command_policy::defaults_and_output_cap_are_enforced ... ok
+test command_policy::mixed_stdout_and_stderr_share_the_combined_cap ... ok
+test command_policy::refused_command_not_in_allowlist_is_refused ... ok
+test command_policy::shell_metacharacters_and_parent_traversal_are_refused ... ok
+test command_policy::shells_are_refused_unless_explicitly_allowlisted ... ok
+test command_policy::stderr_only_output_is_capped_and_flagged ... ok
+test code_stage_tests::code_stage_receives_plan_in_prompt_and_context ... ok
+test code_stage_tests::code_stage_missing_repo_records_error ... ok
+test code_stage_tests::code_stage_missing_backend_records_error_naming_backend ... ok
+test evals::tests::a_bad_responder_fails_and_blocks_the_change ... ok
+test evals::tests::a_good_responder_passes_the_whole_suite ... ok
+test command_policy::the_neutralised_git_hook_form_passes_and_a_named_hook_does_not ... ok
+test evals::tests::duplicate_case_ids_are_rejected ... ok
+test evals::tests::forbidden_text_fails_the_case ... ok
+test evals::tests::default_suite_covers_every_role_with_unique_ids ... ok
+test gate_evidence::e5::a_credential_shaped_secret_in_the_diff_is_redacted ... ok
+test gate_evidence::e5::a_credential_shaped_secret_in_the_test_output_is_redacted ... ok
+test gate_evidence::e5::a_chatty_test_is_capped ... ok
+test code_stage_tests::code_stage_cli_failure_records_run_failure ... ok
+test gate_evidence::e5::an_absent_preview_serialises_as_an_explicit_null ... ok
+test gate_evidence::e5::a_failing_test_is_recorded_not_hidden ... ok
+test gate_evidence::e5::an_over_cap_diff_is_collected_truncated_not_failed ... ok
+test gate_evidence::e5::an_over_cap_passing_test_is_recorded_as_passing_and_truncated ... ok
+test code_stage_tests::code_stage_success_records_completion ... ok
+test gate_evidence::e5::evidence_carries_the_diff_files_and_a_passing_test ... ok
+test gate_evidence::e5::only_a_live_preview_is_carried_as_evidence ... ok
+test gate_evidence::e5::option_like_names_are_refused ... ok
+test gate_evidence::e5::repo_config_hooks_do_not_run_during_evidence_collection ... ok
+test gate_evidence::e5::a_hanging_test_times_out ... ok
+test gate_integrity::sha256_matches_fips_180_4_test_vectors ... ok
+test gate_evidence::e5::a_child_that_spawns_a_grandchild_and_hangs_is_group_killed_at_timeout ... ok
+test guardrails::tests::arabic_injection_phrases_are_detected ... ok
+test guardrails::tests::every_sensitive_action_requires_owner_approval ... ok
+test guardrails::tests::injections_are_detected_in_untrusted_content ... ok
+test guardrails::tests::mask_secrets_handles_empty_and_arabic_without_panicking ... ok
+test guardrails::tests::mask_secrets_leaves_ordinary_text_and_dates_alone ... ok
+test guardrails::tests::mask_secrets_redacts_keys_tokens_and_pii ... ok
+test guardrails::tests::trusted_origins_are_not_scanned ... ok
+test guardrails::tests::wrap_untrusted_envelope_is_explicit_and_cannot_be_closed_early ... ok
+test handoff::tests::an_illegal_transition_is_rejected_and_failure_is_reachable_from_anywhere ... ok
+test handoff::tests::apply_conflict_owner_wins_keeps_the_local_file_and_records_it ... ok
+test handoff::tests::apply_conflict_remote_wins_overwrites_and_keeps_the_conflict_on_record ... ok
+test handoff::tests::apply_honours_the_selected_paths ... ok
+test handoff::tests::apply_of_an_empty_bundle_decides_nothing ... ok
+test handoff::tests::apply_refuses_a_bundle_whose_checksum_no_longer_matches ... ok
+test handoff::tests::apply_rejects_malformed_bundles ... ok
+test handoff::tests::apply_to_disk_gives_each_apply_its_own_backup_directory ... ok
+test handoff::tests::apply_to_disk_owner_wins_keeps_the_local_file_and_still_backs_it_up ... ok
+test handoff::tests::apply_to_disk_refuses_a_bundle_whose_checksum_no_longer_matches ... ok
+test handoff::tests::apply_to_disk_refuses_a_path_that_leaves_the_working_tree ... ok
+test handoff::tests::apply_to_disk_remote_wins_overwrites_a_local_edit_and_keeps_it_as_a_backup ... ok
+test handoff::tests::apply_to_disk_writes_new_files_and_leaves_an_agreed_one_alone ... ok
+test handoff::tests::apply_to_disk_writes_the_other_files_around_a_conflict ... ok
+test handoff::tests::apply_without_conflicts_writes_new_files_and_leaves_identical_ones ... ok
+test handoff::tests::create_bundle_captures_content_and_checksums ... ok
+test handoff::tests::the_state_and_bundle_survive_serde ... ok
+test handoff::tests::the_state_machine_follows_the_handoff_flow ... ok
+test handoff::tests::write_bundle_refuses_a_run_id_that_is_not_a_file_name ... ok
+test handoff::tests::write_bundle_writes_one_json_file_named_after_the_run ... ok
+test llm_cache::tests::a_miss_is_counted ... ok
+test llm_cache::tests::a_normalized_lookup_matches_a_differently_spaced_prompt ... ok
+test llm_cache::tests::a_normalized_lookup_never_returns_an_expired_entry ... ok
+test llm_cache::tests::a_zero_capacity_cache_stores_nothing ... ok
+test llm_cache::tests::an_exact_lookup_is_whitespace_sensitive ... ok
+test llm_cache::tests::an_expired_entry_is_not_returned_and_counts_as_a_miss ... ok
+test llm_cache::tests::canonical_prompt_follows_the_flag ... ok
+test llm_cache::tests::capacity_evicts_the_least_recently_used_entry ... ok
+test llm_cache::tests::clearing_drops_entries_pointers_and_counters ... ok
+test llm_cache::tests::eviction_drops_the_normalized_pointer_with_its_owner ... ok
+test llm_cache::tests::exact_round_trip_hits_and_bumps_the_count ... ok
+test llm_cache::tests::from_env_falls_back_to_the_documented_defaults ... ok
+test llm_cache::tests::hits_accumulate_and_the_rate_follows_the_counters ... ok
+test llm_cache::tests::invalidate_drops_the_exact_entry_and_its_normalized_pointer ... ok
+test llm_cache::tests::invalidate_through_a_normalized_key_drops_the_raw_entry ... ok
+test llm_cache::tests::key_and_entry_serde_round_trip ... ok
+test llm_cache::tests::normalize_trims_collapses_and_lowercases ... ok
+test llm_cache::tests::putting_sweeps_expired_entries_under_the_bound ... ok
+test llm_cache::tests::re_putting_the_same_prompt_replaces_the_response ... ok
+test llm_cache::tests::the_first_raw_prompt_owns_the_normalized_pointer ... ok
+test llm_cache::tests::the_model_is_part_of_the_key ... ok
+test llm_cache::tests::ttl_of_max_never_expires_by_age ... ok
+test mcp::tests::test_mcp_client_call_tool_with_backend_kit ... ok
+test mcp::tests::test_mcp_registry ... ok
+test mcp::tests::test_mcp_server_config ... ok
+test mcp::tests::test_permission_flow ... ok
+test mcp_approval::tests::a_debug_rendering_names_keys_and_never_argument_values ... ok
+test mcp_approval::tests::a_grant_expires_after_the_ttl ... ok
+test mcp_approval::tests::a_grant_is_bound_to_every_field_of_the_call_key ... ok
+test mcp_approval::tests::a_grant_is_bound_to_the_exact_arguments ... ok
+test mcp_approval::tests::a_grant_is_consumed_exactly_once ... ok
+test mcp_approval::tests::a_new_registry_has_nothing_pending_and_no_grants ... ok
+test mcp_approval::tests::a_retry_after_the_owner_answered_asks_again_with_a_new_id ... ok
+test mcp_approval::tests::a_retry_of_the_same_ask_reuses_one_pending_id ... ok
+test mcp_approval::tests::a_second_answer_replaces_rather_than_stacks ... ok
+test mcp_approval::tests::a_summary_is_bounded_and_a_newline_cannot_forge_a_question ... ok
+test mcp_approval::tests::an_empty_argument_object_summarizes_as_empty ... ok
+test mcp_approval::tests::an_unknown_pending_id_is_refused_and_issues_no_grant ... ok
+test mcp_approval::tests::an_unspent_grant_is_not_a_standing_authority ... ok
+test mcp_approval::tests::grant_expires_and_pending_is_capped_and_deduped ... ok
+test mcp_approval::tests::keys_only_summarizer_shows_keys_and_hides_values ... ok
+test mcp_approval::tests::purge_run_drops_one_runs_grants_and_pending ... ok
+test mcp_approval::tests::resolve_by_row_allow_resolves_pending_and_purges_grants ... ok
+test mcp_approval::tests::resolve_by_row_ask_leaves_pending_alone_but_purges_grants ... ok
+test mcp_approval::tests::resolve_by_row_deny_resolves_with_deny ... ok
+test mcp_approval::tests::the_thirty_third_pending_ask_is_refused_and_adds_nothing ... ok
+test mcp_approval::tests::the_wildcard_row_resolves_the_whole_server ... ok
+test mcp_http::tests::a_chunk_split_mid_line_waits_for_the_rest ... ok
+test mcp_http::tests::a_chunk_split_mid_multibyte_character_loses_nothing ... ok
+test mcp_http::tests::a_crlf_split_across_two_chunks_is_one_line_break ... ok
+test mcp_http::tests::a_field_without_a_colon_has_an_empty_value ... ok
+test mcp_http::tests::a_lf_and_a_crlf_stream_decode_the_same_events ... ok
+test mcp_http::tests::an_event_without_data_is_not_an_event ... ok
+test mcp_http::tests::event_and_id_fields_travel_on_the_event ... ok
+test mcp_http::tests::multi_line_data_joins_with_newlines_and_comments_are_ignored ... ok
+test mcp_http::tests::two_events_in_one_chunk_are_both_returned_in_order ... ok
+test mcp_observer::tests::a_phase_names_itself_in_snake_case ... ok
+test mcp_observer::tests::an_event_carries_the_call_and_only_the_question_id ... ok
+test mcp_permission::tests::a_missing_row_is_ask_and_unknown_strings_never_allow ... ok
+test mcp_permission::tests::ask_everything_always_asks ... ok
+test mcp_permission::tests::exact_beats_the_wildcard_and_a_role_cannot_borrow_another_roles_allow ... ok
+test mcp_permission::tests::load_from_uses_the_store_or_falls_back_to_ask ... ok
+test mcp_permission::tests::set_replaces_and_snapshot_round_trips ... ok
+test mcp_transport::review_repair::a_disconnected_server_can_be_reconnected ... ok
+test mcp_transport::review_repair::a_failed_connect_can_be_retried ... ok
+test mcp_transport::tests::a_blank_or_duplicate_name_is_refused ... ok
+test mcp_transport::tests::a_server_that_answers_with_an_error_is_reported ... ok
+test agent_tools::protection_tests::test_full_access_commands_pass ... ok
+test mcp_transport::tests::connect_http_is_recorded_and_not_dialled ... ok
+test command_policy::a_timed_out_command_takes_its_descendants_with_it ... ok
+test mcp_transport::tests::connect_stdio_that_cannot_spawn_is_reported_as_an_error ... ok
+test mcp_transport::tests::connect_stdio_without_a_command_is_an_error ... ok
+test mcp_transport::tests::connect_websocket_is_recorded_and_not_dialled ... ok
+test mcp_transport::tests::disconnect_of_an_unknown_or_repeated_server ... ok
+test mcp_transport::tests::connect_stdio_handshakes_and_reports_the_servers_tools ... ok
+test mcp_transport::tests::disconnect_stops_the_process_and_clears_the_connection ... ok
+test mcp_transport::tests::mcp_server_call_error_probe ... ignored, a child process, not a test
+test mcp_transport::tests::mcp_server_call_timeout_probe ... ignored, a child process, not a test
+test mcp_transport::tests::mcp_server_error_probe ... ignored, a child process, not a test
+test mcp_transport::tests::mcp_server_probe ... ignored, a child process, not a test
+test mcp_transport::tests::mcp_server_silent_probe ... ignored, a child process, not a test
+test mcp_transport::tests::list_reports_a_server_whose_process_has_gone_as_an_error ... ok
+test mcp_transport::tests::send_to_a_disconnected_or_unwired_server_is_refused ... ok
+test mcp_transport::tests::send_writes_the_frame_to_a_connected_server ... ok
+test gate_integrity::approving_a_gate_the_run_has_not_reached_is_refused ... ok
+test gate_integrity::approving_the_current_gate_succeeds_once ... ok
+test mcp_transport::tests::spawn_hardening::a_handshake_failure_names_a_child_that_survives_the_cleanup_stop ... ok
+test mcp_transport::tests::spawn_hardening::a_server_that_exits_is_reported_without_waiting_for_the_timeout ... ok
+test mcp_transport::tests::spawn_hardening::env_probe ... ok
+test mcp_transport::tests::spawn_hardening::exit_probe ... ok
+test mcp_transport::tests::spawn_hardening::silent_probe ... ok
+test mcp_transport::tests::spawn_hardening::a_handshake_failure_stops_its_child_and_reports_only_that_failure ... ok
+test mcp_transport::tests::test_mcp_call_tool_protocol_error ... ok
+test mcp_transport::tests::test_mcp_call_tool_success ... ok
+test observability::tests::attributes_are_masked_before_storage ... ok
+test observability::tests::ending_a_span_sets_status_and_duration ... ok
+test observability::tests::span_kinds_have_stable_tags ... ok
+test observability::tests::spans_are_returned_in_start_order_with_parents ... ok
+test orchestrator::tests::test_answer_question ... ok
+test orchestrator::tests::test_brief_sign_off ... ok
+test orchestrator::tests::test_brief_to_markdown ... ok
+test orchestrator::tests::test_discovery_start ... ok
+test orchestrator::tests::test_orchestrator_creation ... ok
+test post_launch::tests::a_refused_transition_reports_both_sides ... ok
+test post_launch::tests::change_request_status_flow_refuses_illegal_steps ... ok
+test post_launch::tests::change_request_store_rejects_duplicates_and_blank_fields ... ok
+test post_launch::tests::change_requests_start_pending_and_follow_the_status_flow ... ok
+test post_launch::tests::crash_report_mark_sent_flips_the_flag_once ... ok
+test post_launch::tests::crash_report_serde_roundtrips_without_a_stack_trace ... ok
+test post_launch::tests::crash_report_store_rejects_duplicates_and_blank_fields ... ok
+test post_launch::tests::crash_reports_are_listed_in_arrival_order ... ok
+test post_launch::tests::daily_summary_builder_honours_the_language ... ok
+test post_launch::tests::daily_summary_carries_todays_numbers_and_arabic_steps ... ok
+test post_launch::tests::daily_summary_never_has_zero_steps_and_marks_a_quiet_day ... ok
+test post_launch::tests::statuses_serialize_as_snake_case_names ... ok
+test post_launch::tests::store_review_keeps_an_out_of_range_rating_but_flags_it ... ok
+test post_launch::tests::store_review_store_rejects_duplicates_and_blank_ids ... ok
+test post_launch::tests::store_reviews_can_be_filtered_by_store ... ok
+test post_launch::tests::the_crash_report_bound_holds_even_when_nothing_has_been_sent ... ok
+test post_launch::tests::the_crash_report_store_is_bounded_and_retires_a_sent_report_first ... ok
+test post_launch::tests::the_store_review_store_keeps_a_bounded_recent_window ... ok
+test gate_integrity::the_gate_decision_event_carries_the_artifacts_hash ... ok
+test preferences::tests::a_signal_needs_a_meaning_and_a_unique_id ... ok
+test preferences::tests::approvals_and_rejections_net_out ... ok
+test preferences::tests::clearing_drops_the_signals_and_the_clock ... ok
+test preferences::tests::decay_halves_a_signal_after_thirty_days ... ok
+test preferences::tests::decay_never_amplifies_and_never_rewinds ... ok
+test preferences::tests::explain_counts_twice_and_marks_decay ... ok
+test preferences::tests::explain_says_what_the_score_is_built_from ... ok
+test preferences::tests::one_approval_makes_one_preference ... ok
+test preferences::tests::preferences_are_sorted_by_score_then_key ... ok
+test mcp_transport::tests::spawn_hardening::a_response_timeout_is_per_server_with_a_thirty_second_default ... ok
+test preferences::tests::projects_and_owners_do_not_see_each_other ... ok
+test preferences::tests::signal_kinds_have_one_direction_and_one_phrase_each ... ok
+test preferences::tests::signal_serde_is_snake_case_and_round_trips ... ok
+test preferences::tests::weight_scales_the_contribution ... ok
+test preferences::tests::a_second_save_replaces_the_stored_score ... ok
+test process_spawn::k5_repair::mask_values_come_from_the_child_environment ... ok
+test process_spawn::k5_repair::pm_path_retains_default_minimal_env_keys ... ok
+test process_spawn::k5_repair::pm_path_spawns_cargo_via_process_manager ... ok
+test process_spawn::k5_repair::pm_path_uses_the_trusted_daemon_path ... ok
+test process_spawn::k5_repair::stderr_bytes_no_newline_stream_bounded_by_single_line_cap ... ok
+test mcp_transport::tests::test_mcp_call_tool_timeout ... ok
+test process_spawn::k5_repair::stderr_secret_is_masked_before_storage ... ok
+test process_spawn::k5_repair::stderr_secret_shape_masking_fallback_redacts_credentials ... ok
+test process_spawn::k5_repair::stderr_secret_spawned_child_redacts_sentinel_from_ring_and_tracing ... ok
+test preferences::tests::preferences_round_trip_through_the_sqlite_store ... ok
+test process_spawn::spawn_hardening::a_childs_stderr_is_captured_redacted_and_never_inherited ... ok
+test process_spawn::spawn_hardening::environment_dump_probe ... ok
+test process_spawn::spawn_hardening::stderr_probe ... ok
+test code_stage_tests::code_stage_rejects_dsml_leak ... ok
+test process_spawn::tests::a_finished_process_reports_its_exit_code ... ok
+test process_spawn::tests::a_dead_runs_entry_is_swept_instead_of_blocking_the_next_run ... ok
+test process_spawn::tests::a_live_server_owned_by_another_live_run_is_not_a_newcomers_to_take ... ok
+test process_spawn::tests::a_manager_with_no_run_source_never_lets_a_newcomer_take_a_server ... ok
+test process_spawn::tests::a_second_start_for_the_same_project_is_refused ... ok
+test process_spawn::tests::an_empty_command_is_refused ... ok
+test process_spawn::tests::discover_url_reads_the_first_address_a_transcript_carries ... ok
+test process_spawn::tests::a_start_without_a_run_is_still_one_preview_per_project ... ok
+test process_spawn::tests::list_reports_every_process_without_its_child_handle ... ok
+test process_spawn::tests::kill_all_kills_and_reaps_every_live_child ... ok
+test process_spawn::tests::preview_silent_probe ... ignored, a child process, not a test
+test process_spawn::tests::preview_reports_the_url_the_dev_server_printed ... ok
+test process_spawn::tests::preview_status_and_stop_of_an_unknown_project_are_not_found ... ok
+test process_spawn::tests::preview_url_probe ... ignored, a child process, not a test
+test process_spawn::tests::preview_starts_reports_and_stops_its_dev_server ... ok
+test process_spawn::k5_repair::a_blocked_stdin_writer_does_not_block_the_entry_list ... ok
+test process_spawn::tests::restart_keeps_the_id_and_starts_a_new_child ... ok
+test process_spawn::tests::read_stdout_reports_what_a_child_printed_and_advances_a_cursor ... ok
+test process_spawn::tests::restart_rechecks_the_policy_before_respawning ... ok
+test process_spawn::tests::restart_replays_the_environment_it_was_spawned_with ... ok
+test process_spawn::tests::restarting_an_unknown_process_is_not_found ... ok
+test process_spawn::tests::spawn_hands_out_a_distinct_id_per_process ... ok
+test process_spawn::tests::spawn_starts_a_process_and_status_reports_it_running ... ok
+test process_spawn::tests::spawning_a_missing_binary_is_an_error ... ok
+test process_spawn::tests::split_command_double_quote_escapes_and_adjacent_joining ... ok
+test process_spawn::tests::split_command_keeps_a_quoted_program_path_with_spaces ... ok
+test process_spawn::tests::split_command_keeps_the_program_and_its_arguments ... ok
+test process_spawn::tests::split_command_single_quotes_are_literal ... ok
+test process_spawn::tests::split_command_unterminated_quote_is_an_error ... ok
+test process_spawn::tests::split_command_windows_backslash_path_survives_double_quotes ... ok
+test process_spawn::tests::status_in_a_run_context_reports_only_that_runs_server ... ok
+test process_spawn::tests::status_of_an_unknown_id_is_not_found ... ok
+test process_spawn::tests::restart_starts_clean ... ok
+test process_spawn::tests::stop_kills_the_process_and_marks_it_stopped ... ok
+test process_spawn::tests::stop_failure_never_fails_run_close ... ok
+test process_spawn::tests::stop_on_a_finished_process_is_not_running ... ok
+test process_spawn::tests::stopping_a_preview_twice_is_not_an_error ... ok
+test process_spawn::tests::write_stdin_reaches_the_child_and_an_unknown_id_is_refused ... ok
+test prompts::tests::test_all_prompts_load ... ok
+test prompts::tests::test_role_for_stage ... ok
+test provider_setup::tests::pipeline_reaches_the_provider_setup_wizard ... ok
+test router_quality::tests::classifies_prompt_difficulty ... ok
+test router_quality::tests::cost_sink_accumulates_totals ... ok
+test router_quality::tests::difficulty_maps_to_tiers ... ok
+test router_quality::tests::eco_mode_decides_local_vs_cloud ... ok
+test router_quality::tests::eco_mode_defaults_are_off ... ok
+test router_quality::tests::eco_mode_respects_disabled_local_fallback_and_off_switch ... ok
+test router_quality::tests::local_fallback_policy_matches_network_errors ... ok
+test router_quality::tests::owner_override_wins_over_difficulty ... ok
+test router_quality::tests::per_task_defaults_override_the_role_default ... ok
+test router_quality::tests::response_cache_capacity_evicts_the_least_recently_used ... ok
+test router_quality::tests::response_cache_counts_hits_and_misses ... ok
+test router_quality::tests::response_cache_from_env_uses_the_shared_defaults ... ok
+test router_quality::tests::response_cache_insert_sweeps_expired_under_the_bound ... ok
+test router_quality::tests::response_cache_invalidate_and_clear_drop_entries ... ok
+test router_quality::tests::response_cache_never_returns_an_expired_entry ... ok
+test router_quality::tests::target_kind_serialises_and_badges ... ok
+test routines::tests::a_failing_runner_parks_the_routine ... ok
+test routines::tests::applying_an_unknown_routine_is_not_found ... ok
+test routines::tests::cron_parser_accepts_the_documented_forms ... ok
+test routines::tests::daily_cron_comes_due_once_per_day ... ok
+test routines::tests::manual_run_ignores_the_schedule_and_records_the_time ... ok
+test routines::tests::pause_and_resume_drive_the_runner_and_the_state ... ok
+test routines::tests::registers_lists_and_removes ... ok
+test routines::tests::rejects_duplicate_bad_id_and_bad_schedule ... ok
+test routines::tests::scheduler_graceful_stop ... ok
+test routines::tests::scheduler_immediate_execution_via_run_now ... ok
+test routines::tests::scheduler_interval_ticking ... ok
+test routines::tests::scheduler_pausing_and_resuming ... ok
+test routines::tests::tick_returns_due_routines_once ... ok
+test routines::tests::tick_skips_manual_paused_and_failed ... ok
+test routines::tests::unavailable_routine_runner_refuses_execution ... ok
+test process_spawn::tests::stop_run_stops_the_servers_the_run_owns_and_only_those ... ok
+test process_spawn::k5_repair::stderr_bytes_stay_within_the_caps ... ok
+test run_integrity::tests::cancel_during_stage_aborts_worker_and_leaves_no_artifact ... ok
+test code_stage_tests::code_stage_rejects_empty_output ... ok
+test run_integrity::tests::budget_exceeded_pauses_and_resumes_after_budget_increase ... ok
+test run_integrity::tests::change_request_reopens_gate_and_reruns_stage_with_feedback ... ok
+test run_integrity::tests::concurrent_advances_execute_each_stage_only_once ... ok
+test run_integrity::tests::resume_of_idea_run_redispatches_intake_despite_placeholder_brief ... ok
+test run_integrity::tests::interrupted_run_marked_paused_and_resumable ... ok
+test process_spawn::tests::preview_url_stays_none_when_the_server_prints_no_address ... ok
+test code_stage_tests::gate_c_changes_requested_reruns_coder ... ok
+test run_modes::tests::a_blank_bind_host_is_refused_in_every_mode ... ok
+test run_modes::tests::debug_never_prints_the_pairing_secret ... ok
+test run_modes::tests::every_mode_requires_pairing_for_remote_devices ... ok
+test run_modes::tests::for_mode_hosted_is_loopback_and_refused_until_a_relay_is_set ... ok
+test run_modes::tests::for_mode_local_binds_loopback_and_carries_nothing_else ... ok
+test run_modes::tests::for_mode_self_hosted_binds_every_interface_but_needs_an_allow_list ... ok
+test run_modes::tests::hosted_refuses_a_non_loopback_bind_and_a_blank_relay ... ok
+test run_modes::tests::is_active_at_is_false_at_and_after_the_expiry_and_always_for_a_revoked_pairing ... ok
+test run_modes::tests::is_loopback_only_reads_the_bind_host_only ... ok
+test run_modes::tests::local_accepts_both_loopback_spellings_and_refuses_everything_else ... ok
+test run_modes::tests::local_refuses_an_allow_list_and_a_relay ... ok
+test run_modes::tests::pairing_create_list_and_revoke_round_trip ... ok
+test run_modes::tests::pairing_refuses_blank_ids_blank_secrets_and_a_second_record ... ok
+test command_policy::a_child_that_prints_its_environment_sees_none_of_the_daemons_variables ... ok
+test run_modes::tests::revoking_is_idempotent_and_an_unknown_device_is_an_error ... ok
+test command_policy::the_child_inherits_the_daemons_path_but_no_secret ... ok
+test gate_evidence::e5::the_evidence_child_sees_none_of_the_daemons_variables ... ok
+test run_modes::tests::self_hosted_refuses_loopback_and_malformed_allow_list_entries ... ok
+test run_modes::tests::self_hosted_validates_with_an_explicit_bind_and_allow_list ... ok
+test run_modes::tests::the_three_modes_have_stable_tags_labels_and_serde ... ok
+test scale_standards::tests::categories_have_stable_names_and_serde ... ok
+test scale_standards::tests::every_category_has_at_least_one_standard ... ok
+test scale_standards::tests::the_checklist_has_one_reviewable_line_per_standard ... ok
+test scale_standards::tests::the_table_carries_every_required_standard_with_a_unique_namespaced_id ... ok
+test scout::tests::test_fixture_client_returns_recorded_proposals ... ok
+test scout::tests::test_license_filtering ... ok
+test scout::tests::test_production_scout_git_and_custom_return_catalog_unavailable ... ok
+test scout::tests::test_production_scout_returns_catalog_unavailable ... ok
+test scout::tests::test_recorded_json_fixture_client ... ok
+test scout::tests::test_scout_config_default ... ok
+test scout::tests::test_scout_proposal_creation ... ok
+test settings::tests::autonomous_factory_harness_serializes_cleanly ... ok
+test settings::tests::settings_store_try_new_and_defaults_succeed ... ok
+test skills::tests::e6::role_packs_return_only_their_own_skills_and_fail_closed_on_a_gap ... ok
+test skills::tests::e6::the_lockfile_round_trips_through_disk_and_verifies_the_registry ... ok
+test skills::tests::e6::verification_fails_on_version_or_commit_drift_and_on_an_unlocked_skill ... ok
+test skills::tests::test_copyleft_rejected ... ok
+test skills::tests::test_default_role_packs ... ok
+test skills::tests::test_parse_skill_manifest_frontmatter ... ok
+test skills::tests::test_parse_skill_manifest_rejects_bad_frontmatter ... ok
+test skills::tests::test_skill_registry ... ok
+test skills::tests::test_skills_lockfile ... ok
+test run_integrity::tests::specfile_idea_resume_skips_intake_and_keeps_owner_brief ... ok
+test status_truth::scout_registry_seam_reports_honest_catalog_unavailable_in_production ... ok
+test status_truth::unavailable_routine_runner_refuses_execution_honestly ... ok
+test run_integrity::tests::stale_stage_write_cannot_overwrite_cancelled_status ... ok
+test mcp_transport::tests::spawn_hardening::a_launch_hands_the_child_only_the_manifest_environment ... ok
+test process_spawn::spawn_hardening::a_child_starts_from_a_cleared_environment_and_the_minimal_floor ... ok
+test test_gate_card_shows_only_the_state_the_run_has ... ok
+test run_modes::tests::run_mode_config_round_trips_through_the_sqlite_store ... ok
+test run_modes::tests::pairings_round_trip_through_the_sqlite_store ... ok
+test run_modes::tests::run_mode_config_saves_replace_the_row_for_that_mode ... ok
+test run_integrity::tests::two_different_runs_can_advance_concurrently ... ok
+test tests::a_gate_decision_is_recorded_against_the_device_that_made_it ... ok
+test tests::e1_budget::a_project_that_spent_its_budget_refuses_a_new_run ... ok
+test tests::a_gate_that_was_already_decided_is_not_decided_twice ... ok
+test tests::e1_budget::a_project_under_budget_starts_a_run_carrying_the_budget ... ok
+test run_integrity::tests::unrouted_idea_resume_pauses_again_without_fabricated_session ... ok
+test tests::e1_budget::a_project_without_a_budget_starts_an_unbudgeted_run ... ok
+test tests::e1_budget::a_run_with_remaining_budget_still_advances ... ok
+test tests::e1_budget::an_exhausted_budget_refuses_the_next_advance ... ok
+test tests::e1_budget::a_run_without_a_budget_advances ... ok
+test tests::e1_budget::explicit_budget_lifts_exhausted_project_budget ... ok
+test status_truth::forced_fake_environment_only_answers_when_explicitly_configured ... ok
+test tests::e1_discovery::a_harness_prompt_template_drives_discovery_instead_of_the_canned_map ... ok
+test tests::e1_discovery::a_harness_stage_the_walk_never_uses_does_not_hijack_discovery ... ok
+test status_truth::unrouted_followup_fails_honestly_without_creating_fake_artifact ... ok
+test tests::e1_discovery::failover_route_updates_session_row_to_responder_and_preserves_cost_window ... ok
+test tests::e1_discovery::normal_route_records_responder_and_cost_with_proper_window_order ... ok
+test tests::e1_discovery::routed_session_row_records_the_selected_provider_and_model ... ok
+test tests::e1_discovery::test_hung_provider_dispatch_times_out_and_fails_stage ... ok
+test tests::e1_discovery::test_watchdog_reaps_stale_running_run ... ok
+test status_truth::unrouted_role_returns_typed_error_and_does_not_silently_fallback ... ok
+test tests::e1_language::a_run_prompt_falls_back_to_english_when_the_project_language_is_missing ... ok
+test tests::e1_language::a_run_prompt_uses_the_project_language_not_english ... ok
+test tests::test_gate_approval ... ok
+test verification_tests_impl::tests::h1_git_config_alias_shell_risky ... ok
+test verification_tests_impl::tests::h1_git_config_fsmonitor_empty_safe ... ok
+test verification_tests_impl::tests::h1_git_config_fsmonitor_risky ... ok
+test verification_tests_impl::tests::h1_git_direct_config_path_write_risky ... ok
+test verification_tests_impl::tests::h1_java_source_launch_risky ... ok
+test verification_tests_impl::tests::h1_node_extensionless_risky ... ok
+test verification_tests_impl::tests::h1_node_test_flag_risky ... ok
+test verification_tests_impl::tests::h1_node_txt_and_dotfile_risky ... ok
+test verification_tests_impl::tests::h1_node_version_safe ... ok
+test verification_tests_impl::tests::h1_npm_restart_and_stop_risky ... ok
+test verification_tests_impl::tests::h2_cargo_bench_risky ... ok
+test verification_tests_impl::tests::h2_composer_exec_and_run_script_risky ... ok
+test verification_tests_impl::tests::h2_dotnet_test_risky ... ok
+test verification_tests_impl::tests::h2_gradle_build_risky ... ok
+test verification_tests_impl::tests::test_git_bisect_run_ask_for_risky_e2e ... ok
+test verification_tests_impl::tests::test_git_commands ... ok
+test verification_tests_impl::tests::test_h1_git_prefixes_and_config_overrides ... ok
+test verification_tests_impl::tests::test_h1_h2_e2e_ask_for_risky_approval_queueing ... ok
+test verification_tests_impl::tests::test_h1_node_eval_and_script_variants ... ok
+test verification_tests_impl::tests::test_h1_sibling_program_name_normalization ... ok
+test verification_tests_impl::tests::test_h1_sibling_wrapper_and_shim_commands ... ok
+test verification_tests_impl::tests::test_h2_missing_risky_rows_classification ... ok
+test verification_tests_impl::tests::test_r5_ask_for_risky_routes_to_approval ... ok
+test verification_tests_impl::tests::test_r5_h1_filesystem_tool_refuses_git_dir_and_file ... ok
+test verification_tests_impl::tests::test_r5_h1_git_command_policy_and_classification ... ok
+test verification_tests_impl::tests::test_r5_h2_node_classifier_bugs ... ok
+test verification_tests_impl::tests::test_r5_h3_safe_subcommand_allow_lists ... ok
+test verification_tests_impl::tests::test_r6_h1_git_class_shapes ... ok
+test verification_tests_impl::tests::test_r6_h2_exec_bit_chain ... ok
+test verification_tests_impl::tests::test_r6_h3_node_safe_allow_list ... ok
+test verification_tests_impl::tests::test_r6_h4_cmake_allow_list ... ok
+test verification_tests_impl::tests::test_r6_h5_all_args_scan ... ok
+test verification_tests_impl::tests::test_r6_h6_pnpm_yarn_all_risky ... ok
+test verification_tests_impl::tests::test_r7_h1_git_info_flags_safe ... ok
+test verification_tests_impl::tests::test_r7_h2_h3_h4_git_subcommand_and_config_allow_list ... ok
+test verification_tests_impl::tests::test_r7_h5_absolute_path_workspace_confinement ... ok
+test verification_tests_impl::tests::test_r7_h6_cmake_configure_forms_risky ... ok
+test verification_tests_impl::tests::test_r7_h7_cargo_tree_metadata_risky ... ok
+test verification_tests_impl::tests::test_r8_n1_bare_shape_fsmonitor_refused_e2e ... ok
+test verification_tests_impl::tests::test_r8_n2_worktree_dotgit_hook_and_config_refused_e2e ... ok
+test verification_tests_impl::tests::test_r8_n3_outside_workspace_writes_and_exec_refused_e2e ... ok
+test verification_tests_impl::tests::test_r8_n4_cmake_hn_configure_refused_e2e ... ok
+test verification_tests_impl::tests::test_risky_commands ... ok
+test verification_tests_impl::tests::test_sqlite3_command_policy ... ok
+test work_protection::tests::default_policy_matches_the_shipped_settings ... ok
+test work_protection::tests::permission_mode_and_policy_serde_roundtrip ... ok
+test work_protection::tests::read_before_write_blocks_unread_files ... ok
+test work_protection::tests::read_before_write_disabled_allows_every_write ... ok
+test work_protection::tests::risky_commands_are_classified_as_risky ... ok
+test work_protection::tests::snapshot_create_and_restore_roundtrip ... ok
+test work_protection::tests::snapshot_list_is_scoped_to_one_run_and_ordered ... ok
+test work_protection::tests::snapshot_store_rejects_duplicate_and_unknown_ids ... ok
+test work_protection::tests::test_classify_command ... ok
+test work_protection::tests::undo_entry_serde_roundtrip ... ok
+test work_protection::tests::undo_stack_honours_an_explicit_limit ... ok
+test work_protection::tests::undo_stack_is_lifo_and_capped ... ok
+test worktree::e3::a_non_repository_is_refused ... ok
+test worktree::e3::a_run_gets_its_own_detached_worktree ... ok
+test worktree::e3::already_tracked_warsha_cli_log_is_not_committed_while_legit_file_is ... ok
+test worktree::e3::clone_repository_clones_local_bare_and_empty_bare_repos ... ok
+test worktree::e3::github_clone_auth_env_carries_basic_header_without_raw_token ... ok
+test worktree::e3::init_repository_creates_usable_repo_with_exact_files_and_head ... ok
+test worktree::e3::init_repository_fail_closed_on_unwritable_path ... ok
+test worktree::e3::names_that_could_escape_or_look_like_an_option_are_refused ... ok
+test worktree::e3::nested_docs_warsha_notes_is_committed_and_tracked_in_dirty_set ... ok
+test worktree::e3::normalize_clone_source_handles_shorthand_and_strips_credentials ... ok
+test worktree::e3::prepare_existing_folder_commits_headless_repo ... ok
+test tests::test_gate_b_blocks_advance_to_design ... ok
+test worktree::e3::prepare_existing_folder_inits_non_git_dir_without_clobber ... ok
+test worktree::e3::prepare_existing_folder_refuses_missing_path ... ok
+test worktree::e3::prepare_existing_folder_refuses_regular_file ... ok
+test worktree::e3::prepare_existing_folder_leaves_repo_with_head_untouched ... ok
+test worktree::e3::prepare_new_folder_creates_repo_with_head_and_supports_worktree ... ok
+test status_truth::unrouted_stage_pauses_run_and_emits_provider_required_event ... ok
+test worktree::e3::prepare_new_folder_preserves_existing_files_and_rejects_bad_names ... ok
+test worktree::e3::test_is_warsha_internal_path_root_only ... ok
+Preparing worktree (checking out 'user-feature')
+HEAD is now at d8c860e base
+test tests::test_gate_rejection ... ok
+test worktree::e3::removal_preserves_branches_without_warsha_run_prefix ... ok
+test worktree::e3::removal_takes_the_worktree_away ... ok
+test worktree::e3::unwritable_git_exclude_still_contains_warsha_log_from_commit ... ok
+test worktree::e3::warsha_config_json_is_committed_and_tracked_in_dirty_set ... ok
+test tests::test_pipeline_start_run ... ok
+test tests::e1_discovery::the_autonomous_factory_fallback_renders_the_built_in_prompt_in_discovery ... ok
+test tests::e1_discovery::an_unroutable_role_fails_closed_in_discovery_with_no_provider_routed ... ok
+test tests::e1_discovery::auth_failure_event_carries_provider_name_and_relogin_retry_hint ... ok
+test tests::e1_discovery::test_code_stage_completion_unknown_backend_errors_fail_loud ... ok
+test tests::e1_discovery::unrouted_session_row_stores_no_provider_or_model ... ok
+test run_integrity::tests::env_lock_and_guard_prevent_fake_provider_leakage_across_awaits_and_panics ... ok
+test mcp_transport::tests::a_server_that_never_answers_is_a_clean_error ... ok
+
+test result: ok. 615 passed; 0 failed; 7 ignored; 0 measured; 0 filtered out; finished in 32.38s
+
+     Running tests/d4_run_modes.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/d4_run_modes-ccf6be9c6452f2fc)
+
+running 6 tests
+test ask_mode_is_not_a_pipeline_run ... ok
+test specfile_refusals_are_named ... ok
+test specfile_run_carries_the_spec_as_a_fenced_untrusted_brief ... ok
+test plan_run_stops_at_gateb_with_zero_workspace_changes ... ok
+test plan_run_rejection_at_gateb_ends_the_run_plan_only ... ok
+test plan_run_approval_advances_same_run_id_and_receipt_carries_plan_approved_at ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.37s
+
+     Running tests/d5_swarm_engine.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/d5_swarm_engine-821e22c6b1380c25)
+
+running 9 tests
+test setting_off_leaves_no_swarm_path ... ok
+test budget_reservation_blocks_dispatch ... ok
+test filesystem_isolation_between_subtasks ... ok
+test swarm_dispatches_children_merges_locally ... ok
+test rate_limit_stops_new_dispatch ... ok
+test conflict_returns_to_queue_then_reports_unmerged ... ok
+test swarm_coding_results_are_durable_and_bounded ... ok
+test overlap_serializes_and_no_files_runs_alone ... ok
+test scheduler_load_at_eight_and_guard_at_twenty ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.17s
+
+     Running tests/fake_e2e.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/fake_e2e-e186342df3477980)
+
+running 6 tests
+test the_fake_is_registered_on_every_router_by_default ... ok
+test a_walk_without_an_approval_stops_at_the_pending_gate ... ok
+test followup_run_records_a_deterministic_answer_without_moving_the_stage ... ok
+test cancel_run_marks_the_run_cancelled_with_its_reason_on_the_log ... ok
+test a_routed_role_still_answers_from_its_routed_provider ... ok
+test a_zero_config_run_walks_every_gate_to_feedback_completed ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.80s
+
+     Running tests/harness_skills_wiring.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/harness_skills_wiring-6021c4bdd455901f)
+
+running 4 tests
+test execute_stage_uses_default_prompt_when_no_harness_template ... ok
+test execute_stage_combines_harness_template_and_skills ... ok
+test execute_stage_prepends_enabled_skills_to_prompt ... ok
+test execute_stage_uses_harness_prompt_template_when_available ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+
+     Running tests/mcp_http.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/mcp_http-e370beb3fc5f61eb)
+
+running 14 tests
+test a_handshake_failure_without_a_session_closes_nothing ... ok
+test a_disconnected_http_server_reconnects_with_a_new_session ... ok
+test a_malformed_tools_list_fails_the_handshake_and_closes_the_session ... ok
+test a_refused_initialize_is_an_error_row_and_never_connected ... ok
+test a_per_server_bound_reaches_the_handshake ... ok
+test an_expired_session_turns_the_connection_into_an_error ... ok
+test without_a_client_an_http_config_is_recorded_and_not_dialled ... ok
+test an_http_handshake_reports_the_servers_tools_and_carries_the_session ... ok
+test a_tool_call_over_http_returns_the_parsed_result ... ok
+test a_tool_call_error_member_is_refused_and_is_error_is_a_result ... ok
+test disconnect_closes_the_session_and_swallows_the_failure ... ok
+test a_websocket_config_is_still_recorded_and_raw_frames_are_stdin_only ... ok
+test a_timeout_is_reported_as_a_timeout ... ok
+test a_server_that_issues_no_session_still_connects ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/n3_cli_isolation.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/n3_cli_isolation-8685f379d4df81ea)
+
+running 4 tests
+test worktree_fields_survive_a_store_round_trip ... ok
+test cli_stage_without_worktree_fails_by_name ... ok
+test read_only_stage_writing_fails_named_and_restores_the_tree ... ok
+test cli_stage_runs_in_run_worktree_and_isolates_project ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+
+     Running tests/real_llm_failure.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/real_llm_failure-513bf645cf99dd8d)
+
+running 1 test
+test a_refused_real_llm_call_fails_the_run_records_it_and_scrubs_the_key ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/receipt.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/receipt-c3f315448e935ac2)
+
+running 1 test
+test test_run_receipt_builder ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/scout_registry.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/scout_registry-121fe7b09974dd41)
+
+running 13 tests
+test metadata_carries_only_the_descriptive_endpoint_fields ... ok
+test an_unparsable_page_is_a_serialization_error_and_never_an_empty_success ... ok
+test paging_stops_at_the_page_cap_even_while_a_cursor_keeps_coming ... ok
+test an_offline_registry_is_an_error_and_never_an_empty_list ... ok
+test a_copyleft_proposal_is_still_dropped_by_the_gate ... ok
+test the_scouts_default_catalog_url_is_the_client_default ... ok
+test fixture_rows_map_to_exact_ids_with_unknown_licence_and_network_only_rules ... ok
+test the_default_catalog_url_is_used_when_the_config_names_none ... ok
+test two_pages_are_concatenated_in_order_and_the_url_asks_for_latest ... ok
+test the_scout_surfaces_the_offline_error_instead_of_an_empty_catalog ... ok
+test every_source_but_the_mcp_registry_is_still_unavailable ... ok
+test the_vec_shaped_mapper_is_the_counted_one_without_the_count ... ok
+test unknown_proposals_pass_the_licence_gate_and_are_never_auto_approved ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/swarm_acceptance.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/swarm_acceptance-40c1e7b91f346cbd)
+
+running 2 tests
+test test_decompose ... ok
+test test_scheduler_max_agents ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/swarm_budget.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/swarm_budget-2bf948ad98daa9ed)
+
+running 2 tests
+test prior_spend_still_reserves_every_lane ... ok
+test test_budget_reservation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/swarm_overlap.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/swarm_overlap-671a6aeaeec85a0d)
+
+running 1 test
+test test_overlap_check ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/swarm_scheduler.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/swarm_scheduler-0c8bd55b4c39ac4c)
+
+running 2 tests
+test test_overlap_check ... ok
+test test_scheduler_parallelism ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_providers-5d414b7488db9107)
+
+running 74 tests
+test env_llm::tests::unset_env_has_no_defaults ... ok
+test env_llm::tests::from_env_reads_the_process_environment_without_panicking ... ok
+test fake::tests::models_health_and_cost_are_the_documented_constants ... ok
+test fake::tests::a_followup_prompt_answers_as_general_and_is_stable ... ok
+test env_llm::tests::the_key_is_never_printed_by_debug ... ok
+test fake::tests::different_prompts_produce_different_artifacts_for_one_stage ... ok
+test anthropic::tests::map_anthropic_error_auth_does_not_double_prefix ... ok
+test env_llm::tests::blank_values_count_as_unset ... ok
+test env_llm::tests::set_values_are_trimmed_and_kept ... ok
+test env_llm::tests::key_without_url_is_an_error ... ok
+test fake::tests::streaming_is_the_same_deterministic_answer_in_one_chunk ... ok
+test fake::tests::fake_answers_through_a_router_with_no_routing_configured ... ok
+test fake::tests::the_same_prompt_answers_identically_twice ... ok
+test fake::tests::every_stage_prompt_gets_a_distinct_non_empty_artifact ... ok
+test openai::tests::from_env_config_without_a_key_is_an_auth_error_that_leaks_nothing ... ok
+test oauth::storage::tests::chunked_store_round_trip ... ok
+test openai::tests::map_openai_error_auth_does_not_double_prefix ... ok
+test fake::tests::plan_tasks_carry_disjoint_proofcalc_contracts ... ok
+test provider_setup::tests::a_reason_is_one_sentence_and_none_when_everything_passed ... ok
+test provider_setup::tests::connection_test_passes_when_all_three_inputs_are_valid ... ok
+test provider_setup::tests::connection_test_rejects_a_bad_key ... ok
+test provider_setup::tests::connection_test_rejects_a_bad_model ... ok
+test provider_setup::tests::connection_test_reports_all_three_failures_at_once ... ok
+test provider_setup::tests::one_click_provider_tags_round_trip_through_serde ... ok
+test provider_setup::tests::one_click_providers_carry_default_urls ... ok
+test provider_setup::tests::connection_test_rejects_a_bad_url ... ok
+test provider_setup::tests::tags_identify_variants_and_carry_a_default_model ... ok
+test provider_update::tests::a_pinned_version_holds_the_provider ... ok
+test provider_update::tests::a_skipped_version_is_never_installed ... ok
+test provider_update::tests::an_active_run_skips_every_provider ... ok
+test provider_update::tests::an_unknown_channel_is_skipped ... ok
+test provider_update::tests::auto_install_requires_the_per_provider_toggle ... ok
+test provider_update::tests::mocks_report_detection_and_channels ... ok
+test provider_update::tests::off_mode_plans_nothing ... ok
+test provider_update::tests::check_provider_model_updates_discovers_from_provider ... ok
+test provider_update::tests::reconcile_model_catalog_appends_new_models_without_overwriting ... ok
+test secrets::tests::a_re_store_replaces_the_previous_key ... ok
+test secrets::tests::debug_prints_accounts_and_not_keys ... ok
+test secrets::tests::delete_semantics_removes_from_both_and_is_idempotent ... ok
+test provider_update::tests::notify_only_reports_the_new_version ... ok
+test secrets::tests::keychain_primary_does_not_create_file_or_consult_fallback ... ok
+test secrets::tests::fallback_on_lock_stores_to_encrypted_file ... ok
+test secrets::tests::no_logging_of_secrets ... ok
+test secrets::tests::encrypted_at_rest_permissions_and_ciphertext ... ok
+test secrets::tests::the_keychain_store_names_the_service_and_the_account ... ok
+test secrets::tests::store_load_and_delete_round_trip ... ok
+test secrets::tests::two_providers_do_not_share_one_entry ... ok
+test tests::a_non_retryable_error_is_not_retried_and_does_not_fall_back ... ok
+test secrets::tests::read_from_fallback_when_keychain_fails ... ok
+test tests::backoff_grows_exponentially_and_is_capped ... ok
+test tests::a_router_handle_shares_its_ledger_and_its_adapters ... ok
+test tests::budget_guard_blocks_before_any_spend ... ok
+test tests::cooldown_status_and_reset ... ok
+test tests::jittered_backoff_stays_within_the_cap ... ok
+test tests::retry_policy_defaults_are_bounded ... ok
+test tests::retryable_and_non_retryable_errors_are_distinguished ... ok
+test tests::server_downtime_classification ... ok
+test tests::test_budget_enforcement ... ok
+test tests::test_mock_provider ... ok
+test tests::test_mock_provider_failure ... ok
+test tests::test_router_fallback ... ok
+test tests::total_attempts_are_capped_across_the_walk ... ok
+test tests::two_integrated_paid_calls_reach_the_provider_at_the_same_time ... ok
+test openai::tests::from_env_config_uses_the_env_defaults_when_the_lookup_is_empty ... ok
+test provider_setup::tests::a_probe_of_an_unreachable_endpoint_reports_that_it_could_not_be_reached ... ok
+test provider_setup::tests::a_probe_refused_by_the_key_says_the_key_was_refused ... ok
+test provider_setup::tests::a_probe_that_gets_a_model_list_is_healthy_and_carries_the_key ... ok
+test provider_setup::tests::a_wrong_key_and_an_unreachable_endpoint_are_different_answers ... ok
+test openai::tests::detached_keyring_timeout_does_not_hang_runtime_drop ... ok
+test provider_setup::tests::probe_handles_non_ascii_utf8_truncation_without_panic ... ok
+test tests::spend_aware_concurrency_caps_in_flight_calls ... ok
+test secrets::tests::fallback_on_keychain_timeout ... ok
+test tests::a_backoff_sleep_holds_no_router_lock ... ok
+test openai::tests::from_env_config_builds_without_keychain_or_network ... ok
+
+test result: ok. 74 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.03s
+
+     Running tests/failover.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/failover-6139f0ab2d5c263a)
+
+running 9 tests
+test budget_cap_stops_the_walk_through_the_existing_gate ... ok
+test cooldown_skips_a_failing_provider_and_reset_reopens_it ... ok
+test kill_the_primary_completes_on_the_fallback ... ok
+test server_503_with_fallback_disabled_fails_fast_and_engages_cooldown ... ok
+test transient_rate_limit_still_burns_retries_before_failover ... ok
+test no_routing_outside_the_configured_list ... ok
+test estimate_range_floor_below_ceiling ... ok
+test server_error_5xx_in_other_fails_over_fast_with_cooldown ... ok
+test server_503_fails_over_after_at_most_one_fast_retry_and_sets_cooldown ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_relay-a26d739eac31aa96)
+
+running 20 tests
+test tests::a_relay_with_no_credentials_trusts_nothing ... ok
+test tests::a_credential_comes_from_the_header_or_the_query_and_never_from_an_identity_field ... ok
+test tests::a_plaintext_pairing_file_is_refused_and_never_opened ... ok
+test tests::a_record_from_the_secret_store_authenticates_the_device_it_names ... ok
+test tests::a_registered_device_receives_a_frame_it_authenticated ... ok
+test tests::authentication_attempts_are_bounded_per_peer_and_answer_429 ... ok
+test tests::a_frame_claiming_another_device_is_refused_in_both_directions ... ok
+test tests::an_unreadable_record_is_refused_rather_than_skipped ... ok
+test tests::a_named_device_with_no_readable_record_stops_the_start ... ok
+test tests::a_frame_for_a_device_with_no_channel_is_dropped_not_delivered_widely ... ok
+test tests::an_unreadable_or_absent_credential_authenticates_nothing ... ok
+test tests::ephemeral_startup_records_are_read_from_a_pipe_and_nothing_is_written ... ok
+test tests::every_refusal_carries_the_status_a_client_can_act_on ... ok
+test tests::no_relay_type_prints_a_credential ... ok
+test tests::saving_trust_records_writes_to_the_secret_store_and_serves_nothing ... ok
+test tests::the_device_map_is_bounded_and_refuses_more_channels ... ok
+test tests::a_flood_of_relay_refusals_is_counted_and_not_written_per_request ... ok
+test tests::relay_trust_test_uses_in_memory_source_only ... ok
+test tests::relay_trust_hang_times_out_within_bound ... ok
+test tests::relay_trust_hang_does_not_block_runtime_drop ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.00s
+
+     Running unittests src/main.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_relay-d41c570d6e07266a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/relay_endpoints.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/relay_endpoints-ff746d4b44356a30)
+
+running 10 tests
+test a_query_credential_authenticates_the_same_device_as_a_header ... ok
+test a_channel_without_a_credential_or_with_a_claimed_identity_is_refused ... ok
+test an_oversized_frame_is_refused_with_413 ... ok
+test the_relay_stub_returns_not_implemented ... ok
+test a_relay_without_pairings_authenticates_no_channel ... ok
+test the_health_endpoint_is_bounded_per_peer ... ok
+test a_caller_past_its_ceiling_is_answered_429_with_a_retry_after ... ok
+test an_open_channel_delivers_to_its_owner_and_refuses_another_identity ... ok
+test an_unauthenticated_or_mismatched_submission_is_refused ... ok
+test relay_with_in_memory_trust_source_starts_promptly ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_remote-3fc9a3d74fc62440)
+
+running 34 tests
+test rate_limit::tests::a_caller_is_served_up_to_its_burst_and_then_refused ... ok
+test rate_limit::tests::a_bucket_that_has_refilled_to_full_is_pruned_and_its_slot_reused ... ok
+test rate_limit::tests::a_refusal_names_a_retry_after_and_an_allowed_request_does_not ... ok
+test rate_limit::tests::a_pure_burst_quota_never_refills ... ok
+test rate_limit::tests::an_authenticated_identity_keys_the_bucket_and_a_peer_is_the_fallback ... ok
+test rate_limit::tests::clearing_forgets_the_history_of_a_changed_policy ... ok
+test rate_limit::tests::a_zero_window_is_not_a_division_by_zero ... ok
+test rate_limit::tests::the_strictest_of_two_quotas_wins ... ok
+test rate_limit::tests::the_sustained_ceiling_refills_the_bucket_over_the_window ... ok
+test tests::a_blank_pairing_origin_is_refused_without_repeating_a_credential ... ok
+test rate_limit::tests::one_key_exhaustion_does_not_answer_for_another ... ok
+test tests::a_bearer_token_round_trips_and_authenticates_the_same_device ... ok
+test rate_limit::tests::a_refusal_line_prints_counts_and_a_digest_and_never_the_caller_s_credential ... ok
+test tests::a_relay_client_carries_the_credential_its_own_pairing_names ... ok
+test rate_limit::tests::a_pair_speaks_when_it_starts_being_refused_and_then_once_per_interval ... ok
+test tests::a_pairing_origin_escapes_exactly_as_encodeuri_component_does ... ok
+test rate_limit::tests::the_key_map_is_bounded_and_a_new_key_fails_closed_when_it_is_full ... ok
+test tests::a_pairing_link_names_the_daemon_to_dial_and_the_token_to_present ... ok
+test tests::a_trust_entry_built_from_a_stored_token_authenticates_the_same_device ... ok
+test tests::a_trusted_pairing_authenticates_its_secret_and_binds_the_device_id ... ok
+test tests::an_expired_pairing_authenticates_no_device ... ok
+test rate_limit::tests::peek_reports_the_bucket_without_spending_a_token ... ok
+test tests::an_unknown_mismatched_or_short_secret_authenticates_no_device ... ok
+test tests::no_printable_form_of_a_pairing_or_a_trust_list_carries_its_secret ... ok
+test tests::re_pairing_a_device_retires_its_previous_secret ... ok
+test tests::test_device_identity_generation ... ok
+test tests::test_device_registry ... ok
+test rate_limit::tests::the_meter_is_bounded_and_folds_extra_callers_into_one_aggregate ... ok
+test tests::test_pairing_data ... ok
+test tests::a_serialized_offer_carries_the_link_and_the_plate_it_was_minted_with ... ok
+test tests::no_printable_form_of_a_pairing_offer_carries_its_link_or_its_secret ... ok
+test tests::an_offer_advertises_the_origin_it_was_minted_at_and_a_plate_that_matches ... ok
+test tests::a_qr_plate_is_a_decodable_png_of_the_text_it_was_handed ... ok
+test rate_limit::tests::a_flood_of_refusals_writes_one_line_and_not_one_line_per_refusal ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.83s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warsha_store-2a59ad8d48d83b09)
+
+running 29 tests
+test tests::embedded_migrator_versions_are_lf_only ... ok
+test tests::creates_database_and_migrates ... ok
+test tests::cas::concurrent_update_with_stale_version_is_rejected ... ok
+test tests::lists_gates_in_creation_order ... ok
+test tests::load_devices_skips_undecodable_row ... ok
+test tests::migration_sql_files_contain_no_cr_bytes ... ok
+test tests::cas::sequential_cas_updates_increment_version ... ok
+test tests::cas::reloading_run_version_reflects_version_bump ... ok
+test tests::deleting_a_run_cascades_to_children ... ok
+test tests::appends_and_reads_events ... ok
+test tests::lists_artifacts_in_creation_order ... ok
+test tests::cas::recovering_interrupted_runs_bumps_version ... ok
+test tests::appending_an_event_publishes_it_on_the_stores_bus ... ok
+test tests::cas::recover_version_conflict_keeps_concurrent_artifacts ... ok
+test tests::missing_project_is_reported ... ok
+test tests::mcp_permissions_upsert_check_and_round_trip ... ok
+test tests::round_trips_a_project ... ok
+test tests::provisioning_record_round_trips ... ok
+test tests::settings_schema_is_created_by_the_async_migrator ... ok
+test tests::persists_a_gate_state_transition ... ok
+test tests::round_trips_a_run ... ok
+test tests::round_trips_a_gate ... ok
+test tests::reads_an_event_whose_device_id_is_set ... ok
+test tests::round_trips_an_artifact_record ... ok
+test tests::settings_write_through_the_stores_own_pool ... ok
+test tests::sessions_crud_round_trip ... ok
+test tests::updates_a_missing_gate_is_reported ... ok
+test tests::writes_and_reads_artifacts ... ok
+test tests::sums_recorded_costs ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.54s
+
+     Running tests/project_swarm_settings.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/project_swarm_settings-ebad6672181efd34)
+
+running 1 test
+test project_swarm_settings_round_trip ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests/secretary_chat.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/secretary_chat-c8bbd6fd29d2c6b7)
+
+running 4 tests
+test global_conversation_is_a_singleton ... ok
+test deleting_a_conversation_cascades_to_turns_and_summary ... ok
+test secretary_chat_round_trip ... ok
+test turns_after_a_summary_cover_only_the_uncovered_suffix ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
+
+     Running tests/settings_characterization.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/settings_characterization-df42a0cdc3525ec0)
+
+running 19 tests
+test debug_redacts_the_pairing_secret ... ok
+test settings_repo_backend::open_refuses_a_blank_path ... ok
+test settings_repo_backend::open_creates_the_database_file_in_wal_mode ... ok
+test settings_repo_backend::migrate_creates_the_settings_tables_and_is_idempotent ... ok
+test settings_repo_backend::save_and_load_a_preference_round_trip ... ok
+test settings_repo_backend::save_and_load_a_backend_kit_round_trip ... ok
+test settings_repo_backend::save_and_load_a_run_mode_round_trip ... ok
+test settings_repo_backend::preferences_load_by_score_then_key ... ok
+test settings_repo_backend::integration_crud_round_trip ... ok
+test settings_repo_backend::plugin_crud_and_toggle_round_trip ... ok
+test settings_repo_backend::custom_model_crud_and_toggle_round_trip ... ok
+test settings_repo_backend::save_and_load_pairings_keeps_revoked_rows ... ok
+test settings_repo_backend::provider_crud_round_trips_through_the_store ... ok
+test settings_repo_backend::harness_crud_and_active_selection_round_trip ... ok
+test settings_repo_backend::saving_the_same_preference_replaces_the_row ... ok
+test settings_repo_backend::save_and_load_pairings_preserves_the_expiry ... ok
+test settings_repo_backend::wal_mode_survives_a_reopen ... ok
+test settings_repo_backend::skill_crud_and_toggle_round_trip ... ok
+test settings_repo_backend::migration_applies_to_an_empty_and_a_legacy_database ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running tests/settings_migration.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/settings_migration-928eb850a1368a9f)
+
+running 5 tests
+test a_fresh_database_gets_the_whole_schema_once ... ok
+test a_legacy_cost_database_migrates_and_adds_new_columns ... ok
+test a_legacy_project_database_migrates_and_adds_new_columns ... ok
+test a_mid_upgrade_database_keeps_both_shapes_of_pairing ... ok
+test a_legacy_daemon_database_migrates_and_keeps_its_rows ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.10s
+
+     Running unittests src/lib.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warshad-6086e9ed532b277d)
+
+running 357 tests
+test auth::tests::a_caller_past_a_ceiling_is_measured_per_identity_and_per_tier ... ok
+test auth::tests::a_pairing_secret_authenticates_its_device_and_a_revoked_one_does_not ... ok
+test auth::tests::a_role_covers_only_what_it_carries ... ok
+test auth::tests::a_path_inside_the_daemon_s_own_data_dir_is_in_scope ... ok
+test auth::tests::a_paired_device_with_a_non_device_id_has_no_approver_to_record ... ok
+test auth::tests::a_program_name_is_the_last_segment_without_an_extension ... ok
+test auth::tests::an_environment_variable_that_hijacks_execution_is_refused ... ok
+test auth::tests::a_command_is_allowed_only_by_the_policy_and_no_shell_syntax_passes ... ok
+test auth::tests::a_transport_is_restricted_to_tls_or_loopback ... ok
+test auth::tests::the_owner_credential_wins_over_a_pairing_holding_the_same_secret ... ok
+test auth::tests::sessions_resolve_refuses_an_expired_pairing_at_that_instant ... ok
+test auth::tests::the_owner_token_authenticates_the_owner_and_nothing_else_does ... ok
+test auth::tests::an_unrooted_data_dir_grants_no_scope ... ok
+test auth::tests::the_rpc_refusal_codes_are_distinct_from_the_servers_generic_error ... ok
+test auth::tests::an_expired_pairing_is_not_a_session ... ok
+test auth::tests::a_sibling_of_the_data_dir_is_out_of_scope_in_a_real_tree ... ok
+test auth::tests::every_privileged_mutation_names_the_owner_and_a_session_does_not_reach_it ... ok
+test auth::tests::the_transport_ceiling_is_the_widest_and_is_measured_before_a_credential ... ok
+test auth::tests::case_is_part_of_a_directory_name_off_windows ... ok
+test auth::tests::a_symlink_inside_the_data_dir_reaches_only_what_is_inside_it ... ok
+test auth::tests::an_absolute_path_that_climbs_out_of_the_data_dir_is_not_in_scope ... ok
+test auth::tests::the_scope_test_compares_components_and_never_a_string_prefix ... ok
+test auth::tests::the_windows_spelling_of_a_component_reduces_to_the_plain_form ... ok
+test auth::policy_parity_tests::process_policy_and_pipeline_policy_refuse_and_admit_the_same_programs ... ok
+test auth::tests::the_strictest_ceilings_are_on_credentials_and_spend ... ok
+test e2_wiring::an_unknown_run_has_no_session ... ok
+test e2_legacy_retired::agent_turn_still_needs_an_authenticated_owner ... ok
+test e2_wiring::an_unknown_run_is_refused_by_the_run_scoped_mode_rpcs ... ok
+test e2_legacy_retired::agent_turn_refuses_with_the_migration_message ... ok
+test e2_wiring::approving_one_run_leaves_the_other_run_and_the_daemon_loop_in_plan ... ok
+test e3_wiring::a_project_that_already_has_a_repository_refuses_a_second_attach ... ok
+test e2_wiring::without_a_run_id_the_daemon_loop_is_the_one_that_switches ... ok
+test e2_legacy_retired::the_per_run_method_still_runs_a_turn ... ok
+test e2_wiring::a_run_returns_to_plan_over_the_wire ... ok
+test e2_wiring::approving_a_run_over_the_wire_executes_its_next_turn ... ok
+test e2_wiring::a_run_turn_uses_the_runs_own_session ... ok
+test e8_wiring::gate_c_test_probe ... ignored, run by the E8 pilot as its Gate C test program
+test e8_wiring::pilot_attaches_a_repository_runs_decides_gate_c_and_collects_evidence ... ignored, pilot: spawns child processes; run with `cargo test -p warshad -- --ignored pilot`
+test e1_language_wiring::a_project_created_in_arabic_renders_its_run_prompts_in_arabic ... ok
+test e3_wiring::a_repository_backed_run_gets_its_own_worktree ... ok
+test e3_wiring::attaching_a_path_that_is_not_a_repository_is_refused_and_changes_nothing ... ok
+test e3_wiring::attaching_an_existing_repository_records_it_on_the_project ... ok
+test e3_wiring::an_unusable_repository_cancels_the_run ... ok
+test e5_wiring::a_shell_program_is_refused_by_policy ... ok
+test e5_wiring::evidence_carries_the_diff_and_the_policy_checked_test ... ok
+test e5_wiring::evidence_collection_never_starts_a_preview ... ok
+test e5_wiring::evidence_without_a_preview_carries_an_explicit_none ... ok
+test health_reports_probed_capabilities::health_decodes_an_old_payload_with_run_controls_defaulting_to_false ... ok
+test e5_wiring::evidence_carries_the_url_of_a_running_preview ... ok
+test greenfield_autoinit::test_greenfield_create_project_auto_inits_repo_and_start_run_yields_worktree ... ok
+test e5_wiring::evidence_needs_gate_c_and_a_worktree ... ok
+test greenfield_autoinit::test_greenfield_create_project_fail_closed_on_unwritable_path ... ok
+test greenfield_autoinit::test_greenfield_create_project_with_empty_or_whitespace_repo_path ... ok
+test greenfield_autoinit::test_greenfield_project_allows_attaching_real_repo_later ... ok
+test harness_opencode::test_list_backends_returns_opencode_entry ... ok
+test harness_opencode::test_set_get_backend_routing_round_trip_persists ... ok
+test harness_opencode::test_create_project_with_repo_path_then_start_run_yields_worktree ... ok
+test http::tests::test_remote_bind_default_uses_bind_host ... ok
+test http::tests::test_remote_bind_localhost ... ok
+test http::tests::test_remote_bind_tailscale_by_cgnat_ip ... ok
+test http::tests::test_remote_bind_tailscale_by_name ... ok
+test http::tests::test_remote_bind_tailscale_missing_fails_closed ... ok
+test mcp_approvals::tests::a_nested_object_and_array_are_named_not_entered ... ok
+test mcp_approvals::tests::a_schema_marked_property_is_redacted ... ok
+test mcp_approvals::tests::a_secret_keyed_value_is_redacted_and_a_harmless_one_is_shown ... ok
+test mcp_approvals::tests::a_token_shaped_value_is_redacted_whatever_its_key ... ok
+test mcp_approvals::tests::an_empty_or_non_object_payload_is_still_answered ... ok
+test mcp_approvals::tests::summary_is_bounded_and_cannot_forge_a_question ... ok
+test mcp_approvals::tests::the_answer_names_the_device_and_the_wall_clock_expiry ... ok
+test mcp_http::tests::a_401_is_reported_and_not_solved ... ok
+test mcp_http::tests::a_json_server_completes_the_handshake_and_a_call ... ok
+test mcp_http::tests::a_message_past_the_cap_is_refused ... ok
+test mcp_http::tests::a_plain_http_host_off_loopback_is_refused_before_a_socket ... ok
+test health_reports_probed_capabilities::health_reports_no_run_controls_when_the_store_cannot_answer ... ok
+test harness_opencode::test_unknown_backend_routing_errors_fail_loud ... ok
+test mcp_http::tests::a_refused_delete_is_still_a_closed_session ... ok
+test mcp_http::tests::a_reply_that_is_not_a_reply_is_a_protocol_failure ... ok
+test harness_opencode::test_test_coding_backend_diagnostics ... ok
+test health_reports_probed_capabilities::health_reports_no_run_controls_without_the_version_column ... ok
+test mcp_http::tests::an_sse_server_completes_the_handshake_and_a_call ... ok
+test mcp_http::tests::no_credential_leaves_the_process ... ok
+test mcp_http::tests::a_session_is_required_echoed_expired_and_deleted ... ok
+test health_reports_probed_capabilities::health_reports_probed_capabilities ... ok
+test health_reports_probed_capabilities::health_reports_run_controls_from_a_real_probe ... ok
+test origin_guard::app_origin_for_the_android_shell_is_allowed ... ok
+test origin_guard::lookalike_origins_are_refused ... ok
+test origin_guard::null_origin_is_still_refused ... ok
+test mcp_http::tests::a_slow_server_is_a_timeout ... ok
+test origin_guard::the_app_origins_are_always_allowed ... ok
+test pair_repair::events_subscription_revoked ... ok
+test mcp_http::tests::a_stream_past_the_total_cap_is_refused ... ok
+test mcp_http::tests::an_rpc_connect_to_a_plain_http_host_off_loopback_is_refused ... ok
+test origin_guard::a_preflight_from_the_android_shell_origin_is_answered_with_cors_headers ... ok
+test origin_guard::an_unlisted_origin_is_refused_before_the_credential ... ok
+test mcp_http::tests::the_rpcs_dial_list_call_and_disconnect_an_http_server ... ok
+test origin_guard::the_app_origins_and_no_origin_reach_the_auth_check ... ok
+test health_reports_probed_capabilities::http_health_reports_monotonic_uptime_growth ... ok
+test pair_repair::events_subscription_revoked_does_not_replay_since_seq ... ok
+test pair_repair::k5_repair::transport_bypass_configure_never_spawns_non_stdio_command ... ok
+test health_reports_probed_capabilities::provider_add_and_read_fallback_on_locked_keychain ... ok
+test health_reports_probed_capabilities::rpc_health_reports_truthful_uptime_from_state_start_time ... ok
+test pair_repair::pairing_list_owner_only ... ok
+test pair_repair::ws_reauthorize ... ok
+test pair_repair::k5_repair::transport_bypass_install_refuses_http_with_command ... ok
+test providers::tests::a_deferred_provider_builds_once_and_keeps_the_adapter ... ok
+test providers::tests::a_deferred_provider_that_cannot_be_built_says_why_and_builds_nothing_else ... ok
+test providers::tests::a_removed_provider_refuses_every_call_under_its_id ... ok
+test providers::tests::a_row_with_no_endpoint_is_refused_before_anything_is_called ... ok
+test providers::tests::a_tag_is_normalised_the_way_the_wizard_normalises_it ... ok
+test pair_repair::mcp_permission::a_paired_device_is_refused_both_permission_rpcs ... ok
+test providers::tests::the_keychain_address_is_the_one_the_daemon_stores_the_key_under ... ok
+test providers::tests::the_mock_factory_answers_under_the_providers_own_name ... ok
+test providers::tests::the_reported_kind_follows_the_adapter_choice ... ok
+test providers::tests::the_two_named_protocols_are_matched_and_everything_else_is_openai_compatible ... ok
+test pair_repair::k5_repair::transport_bypass_toggle_never_spawns_non_stdio_command ... ok
+test registry_http::tests::a_200_answer_is_parsed_json ... ok
+test registry_http::tests::a_500_answer_is_catalog_unavailable ... ok
+test registry_http::tests::a_body_over_two_mib_is_catalog_unavailable ... ok
+test registry_http::tests::a_plain_http_host_off_loopback_is_refused_before_any_request ... ok
+test pair_repair::mcp_permission::call_mcp_reaches_the_transport_once_when_allowed ... ok
+test registry_http::tests::a_redirect_chain_inside_the_cap_is_followed ... ok
+test registry_http::tests::a_redirect_chain_longer_than_three_is_refused ... ok
+test registry_http::tests::a_redirect_to_a_plain_http_remote_host_is_refused ... ok
+test registry_http::tests::the_request_carries_warsha_user_agent_accept_json_and_nothing_else ... ok
+test pair_repair::mcp_permission::call_mcp_refuses_a_tool_with_no_row ... ok
+test pair_repair::mcp_permission::call_mcp_refuses_a_denied_tool_and_never_reaches_the_transport ... ok
+test pair_repair::mcp_permission::default_ask_blocks_the_agent_and_allow_lets_it_through ... ok
+test providers::tests::keychain_factory_with_secrets_falls_back_when_keychain_fails ... ok
+test pair_repair::mcp_permission::send_mcp_refuses_a_tools_call_frame_and_writes_any_other ... ok
+test health_reports_probed_capabilities::probe_capabilities_reports_keychain_false_promptly_against_hung_store ... ok
+test pair_repair::mcp_permission::set_then_list_round_trips_and_memory_updates ... ok
+test secretary_chat_tests::test_gate_stage_wire_value_is_snake_case ... ok
+test secretary::tests::interview_serves_the_fixed_system_prompt ... ok
+test secretary::tests::daily_cap_answers_without_a_model_call ... ok
+test secretary_chat_tests::test_language_parameter_and_directive ... ok
+test pair_repair::ws_reauthorize_rejects_revoked_or_expired_device_rpc ... ok
+test secretary_chat_tests::test_owner_asked_for_proposal_en_and_ar ... ok
+test secretary::tests::enough_finalizes_with_open_topics_marked ... ok
+test secretary_chat_tests::test_proposal_action_serde_wire_roundtrip ... ok
+test secretary::tests::kill_mid_interview_resumes_at_the_next_uncovered_topic ... ok
+test secretary::tests::works_with_marketplaces_disabled ... ok
+test secretary_chat_tests::test_questions_are_refused_for_every_action_variant ... ok
+test secretary_chat_tests::secretary_system_prompt_served_to_the_model_is_the_fixed_prompt ... ok
+test secretary::tests::interview_turns_terminate_with_a_schema_valid_brief ... ok
+test secretary_chat_tests::test_rpc_auth_policies_for_secretary_methods ... ok
+test secretary_chat_tests::test_run_start_rejects_questions_and_short_ids_are_not_matches ... ok
+test secretary_chat_tests::test_a_proposal_for_another_projects_run_is_refused ... ok
+test secretary_chat_tests::test_message_is_bounded ... ok
+test secretary_chat_tests::test_read_only_snapshot_content ... ok
+test secretary_chat_tests::test_proposal_accepted_when_owner_requests_action ... ok
+test secretary_chat_tests::test_proposal_refusal_on_prompt_injection_or_untrusted_data ... ok
+test secretary_chat_tests::test_global_thread_is_a_single_conversation ... ok
+test secretary_chat_tests::test_language_directive_reaches_the_system_prompt ... ok
+test secretary_chat_tests::test_refused_cap_leaves_no_orphaned_owner_turn ... ok
+test secretary_chat_tests::test_proposal_refusal_when_unknown_or_empty_ids ... ok
+test secretary_chat_tests::test_two_distinct_ids_in_one_message_authorize_neither ... ok
+test settings::tests::a_document_that_does_not_parse_is_an_error_and_not_an_empty_one ... ok
+test secretary_chat_tests::test_secretary_chat_daily_cap_reached ... ok
+test secretary_chat_tests::test_scope_snapshot_reports_gate_stage_as_snake_case ... ok
+test settings::tests::a_document_written_by_one_daemon_is_read_by_the_next ... ok
+test settings::tests::a_name_that_could_escape_the_data_directory_is_refused ... ok
+test settings::tests::a_provider_round_trips_through_the_settings_store ... ok
+test settings::tests::open_creates_the_file_and_applies_the_schema ... ok
+test settings::tests::a_run_mode_and_a_backend_kit_round_trip_through_the_store ... ok
+test health_reports_probed_capabilities::provider_add_keychain_failure_returns_fast_without_wedging ... ok
+test settings::tests::rewriting_a_document_replaces_it_whole ... ok
+test startup::tests::startup_github_token_helper_degrades_to_none_on_timeout ... ok
+test startup::tests::startup_github_token_helper_returns_none_on_missing_or_empty_token ... ok
+test startup::tests::startup_github_token_helper_returns_token_when_available ... ok
+test settings::tests::the_persisted_remote_bind_document_is_read_back ... ok
+test secretary_chat_tests::test_secretary_chat_global_thread_cap_and_cost_recording ... ok
+test settings::tests::wave_two_rows_round_trip_through_the_settings_store ... ok
+test secretary_chat_tests::test_daily_cap_is_checked_before_the_summarizer_runs_again ... ok
+test secretary_chat_tests::test_snapshot_scopes_the_ask_queue_and_projects_runs_minimally ... ok
+test secretary_chat_tests::test_stored_summary_is_framed_as_untrusted ... ok
+test secretary_chat_tests::test_turn_without_conversation_id_reuses_the_project_thread ... ok
+test staffing::tests::staffing_proposal_records_every_rostered_agent_and_round_trips ... ok
+test secretary_chat_tests::test_thread_list_rpc_returns_project_threads_and_the_global_thread ... ok
+test tests::agent_lock::agent_command_execution_obeys_daemon_allowed_commands_policy ... ok
+test tests::agent_tool_events::a_cancelled_run_has_one_finished_event_naming_the_device ... ok
+test tests::agent_tool_events::a_completed_run_has_one_finished_event ... ok
+test secretary_chat_tests::test_summarization_triggered_when_over_40_turns ... ok
+test tests::agent_tool_events::a_loop_with_no_observer_records_nothing ... ok
+test secretary_chat_tests::test_summary_is_not_rebilled_and_cap_guards_the_summarizer ... ok
+test tests::agent_tool_events::allow_row_records_requested_then_succeeded ... ok
+test tests::daemon_config::an_invalid_remote_bind_env_value_fails_closed ... ok
+test tests::daemon_config::auth_token_must_be_long_enough_for_non_loopback ... ok
+test tests::agent_lock::concurrent_agent_state_queries_answer_while_a_run_turn_keeps_its_todos ... ok
+test tests::agent_tool_events::ask_row_records_the_question_then_the_granted_call ... ok
+test tests::daemon_config::test_config_generation ... ok
+test tests::daemon_config::validate_token_for_config_tailscale_requires_long_token ... ok
+test tests::agent_tool_events::an_open_stream_receives_the_call_and_the_end ... ok
+test tests::agent_lock::a_second_agent_state_call_answers_while_a_command_runs ... ok
+test tests::agent_lock::plan_mode_answers_while_a_runs_command_runs ... ok
+test tests::agent_tool_events::every_phase_payload_names_the_call_and_never_an_argument ... ok
+test tests::agent_tool_events::a_paused_run_writes_none_and_a_failed_stage_writes_one ... ok
+test tests::agent_lock::two_concurrent_turns_are_serialized_by_the_turn_gate ... ok
+test tests::gates::gates_list_answers_every_gate_stage_in_pipeline_order ... ok
+test tests::gates::gates_list_answers_the_flat_state_shape_the_client_declares ... ok
+test tests::gates::gates_list_is_registered_and_policied_as_one_method ... ok
+test tests::agent_tool_events::deny_row_records_denied_and_a_transport_error_records_failed ... ok
+test tests::mcp_probe_server ... ignored, a child process, not a test
+test tests::gates::gates_list_refuses_a_run_the_store_does_not_have ... ok
+test tests::gates::the_gates_queue_reads_on_any_verified_session_and_refuses_without_one ... ok
+test tests::clean1_swarm::clean1_swarm_four_lanes_materialize_real_files ... ok
+test tests::mcp_approval::a_completed_run_and_a_stale_ask_leave_nothing_behind ... ok
+test tests::daemon_config::tailscale_bind_also_serves_the_loopback_companion ... ok
+test tests::daemon_config::tailscale_bind_without_an_interface_refuses_to_start ... ok
+test tests::mcp_approval::allow_once_rpc_is_owner_only_and_never_writes_a_row ... ok
+test tests::mcp_approval::grants_and_pending_do_not_survive_a_restart ... ok
+test tests::pairing_auth::a_gate_decision_refuses_a_device_id_that_is_not_the_session ... ok
+test tests::pairing_auth::a_session_with_no_device_id_cannot_be_recorded_as_an_approver ... ok
+test tests::pairing_auth::an_authorized_method_refuses_no_session_and_a_paired_device_differently ... ok
+test tests::mcp_approval::allow_always_and_deny_resolve_pending_through_permissions_set ... ok
+test tests::mcp_approval::no_secret_argument_value_reaches_question_events_list_or_logs ... ok
+test tests::pairing_auth::daemon_startup_survives_undecodable_device_row ... ok
+test tests::plugin_errors::a_protected_file_is_marked_and_not_read ... ok
+test tests::plugin_errors::bootstrap_admin_token_is_never_sent_to_tracing_subscriber ... ok
+test tests::pairing_auth::devices_pair_refuses_a_paired_actor_and_the_owner_still_pairs ... ok
+test tests::pairing_auth::devices_pair_refuses_expired_pairing_data_without_writing_anything ... ok
+test tests::pairing_auth::every_registered_method_has_a_policy_and_no_policy_names_a_missing_one ... ok
+test tests::pairing_auth::local_daemon_identity_is_stable_across_restarts ... ok
+test tests::pairing_auth::paired_device_survives_rebuilding_daemon_state_from_the_same_data_dir ... ok
+test tests::pairing_auth::start_pairing_persists_the_offer_expiry_and_the_secret_dies_with_it ... ok
+test tests::pairing_auth::revoke_device_still_removes_access_on_the_next_request ... ok
+test tests::plugin_errors::write_private_file_leaves_a_file_its_owner_alone_can_read_and_write ... ok
+test tests::pairing_auth::the_pipeline_refuses_a_gate_decision_for_no_device ... ok
+test tests::plugin_errors::a_failed_configure_connect_leaves_the_previous_environment ... ok
+test tests::plugin_errors::get_active_harness_db_error_returns_an_rpc_error ... ok
+test tests::plugin_errors::a_failed_toggle_connect_leaves_the_row_disabled ... ok
+test tests::plugin_errors::create_pairing_returns_an_rpc_error_when_device_already_paired ... ok
+test tests::preview_probe ... ignored, a child process, not a test
+test tests::plugin_errors::preview_policy_allows_allow_listed_quoted_path_with_spaces ... ok
+test tests::plugin_errors::preview_policy_refuses_quoted_path_with_spaces_not_allowed ... ok
+test tests::plugin_errors::revoking_an_unknown_device_returns_an_rpc_error ... ok
+test tests::clean1_swarm::clean1_swarm_four_lanes_scripted_backend_derives_files ... ok
+test tests::plugin_errors::toggle_plugin_returns_an_rpc_error_when_mcp_connect_fails ... ok
+test tests::plugin_errors::toggle_plugin_returns_an_rpc_error_when_mcp_disconnect_fails ... ok
+test tests::preview_lifecycle::a_run_closes_even_when_its_server_is_already_down ... ok
+test tests::preview_lifecycle::cancel_stops_the_owned_server ... ok
+test tests::process_mcp::mcp_connect_records_an_http_transport_without_dialling_it ... ok
+test tests::preview_lifecycle::dead_run_entry_swept_lazily ... ok
+test tests::preview_lifecycle::terminal_advance_stops_the_owned_server ... ok
+test tests::preview_lifecycle::second_run_never_inherits_a_live_server ... ok
+test tests::process_mcp::mcp_connect_requires_pinned_stdio_launch ... ok
+test tests::process_mcp::mcp_rpcs_connect_send_and_disconnect_a_stdio_server ... ok
+test tests::process_mcp::preview_rpcs_start_report_and_stop_one_dev_server_per_project ... ok
+test tests::process_mcp::process_and_mcp_control_refuse_an_unlisted_program_and_a_remote_transport ... ok
+test tests::process_mcp::process_rpcs_spawn_list_report_and_stop_a_real_process ... ok
+test tests::provider_models::a_providers_endpoint_falls_back_to_its_kinds_default ... ok
+test tests::provider_models::a_providers_model_comes_from_its_kind_and_blank_input_is_no_input ... ok
+test tests::project_source::clone_repo_rpc_clones_local_bare_repo_and_persists_repo_url ... ok
+test tests::project_source::existing_folder_probe_prepare_then_create_succeeds ... ok
+test tests::project_source::create_github_repo_rpc_uses_integration_token_and_mock_server ... ok
+test tests::project_source::github_status_unconfigured_and_create_github_repo_refuses ... ok
+test tests::project_source::prepare_existing_folder_rpc_leaves_initialized_repo_untouched ... ok
+test tests::project_source::prepare_folder_rpc_creates_git_repo_and_creates_project ... ok
+test tests::project_source::repo_status_probe_forms ... ok
+test tests::provider_cooldown::provider_remove_clears_cooldown ... ok
+test tests::provider_cooldown::provider_add_clears_cooldown_and_is_immediately_callable ... ok
+test tests::provider_models::check_models_uses_kind_default_without_url ... ok
+test tests::provider_models::providers_check_models_diffs_against_local_catalog ... ok
+test tests::provider_cooldown::provider_test_clears_cooldown_when_healthy ... ok
+test tests::provider_models::providers_check_models_rpc ... ok
+test tests::provider_models::providers_check_models_surfaces_error_without_leaking_key ... ok
+test tests::provider_cooldown::provider_auth_complete_and_disconnect_clear_cooldown ... ok
+test tests::provider_truth::unrouted_followup_returns_explicit_error_and_writes_no_artifact ... ok
+test tests::provider_truth::explicitly_routed_provider_succeeds_and_produces_artifacts ... ok
+test tests::provider_truth::unrouted_stage_role_returns_explicit_error_and_writes_zero_artifacts ... ok
+test tests::read_tiers::every_read_method_refuses_a_caller_with_no_session ... ok
+test tests::read_tiers::a_read_is_measured_by_its_own_tier_and_not_only_by_the_transport ... ok
+test tests::provider_truth::unrouted_stage_resumes_cleanly_once_provider_is_routed ... ok
+test tests::read_tiers::recording_a_preference_is_a_write_with_a_ceiling_and_an_actor ... ok
+test tests::run_lifecycle::active_run_with_fresh_working_session_is_not_reaped ... ok
+test tests::run_lifecycle::cancel_during_hung_stage_stops_promptly ... ok
+test tests::run_rpcs::the_default_backend_kit_comes_from_the_run_project ... ok
+test tests::run_lifecycle::start_run_in_agent_mode_executes_intake_and_advances_to_gate_a ... ok
+test tests::run_lifecycle::secretary_interview_completion_writes_one_provisioning_row_per_rostered_agent ... ok
+test tests::run_lifecycle::unrouted_agent_run_start_pauses_immediately_with_provider_required ... ok
+test tests::run_lifecycle::unrouted_agent_run_start_rebases_pause_after_concurrent_budget_write ... ok
+test tests::run_lifecycle::watchdog_reaps_stalled_stage_without_sessions ... ok
+test tests::run_rpcs::a_run_turn_plans_first_and_executes_after_the_owner_approves ... ok
+test tests::run_rpcs::apply_handoff_refuses_a_run_with_no_project_repo ... ok
+test tests::run_rpcs::apply_handoff_writes_the_files_and_reports_the_conflict_and_backup ... ok
+test tests::run_rpcs::a_run_turn_runs_a_tool_inside_the_runs_workspace ... ok
+test tests::run_rpcs::export_backend_names_the_dump_after_the_run_project ... ok
+test tests::run_rpcs::routines_rpcs_list_get_run_now_pause_and_resume ... ok
+test tests::runs_followup::stale_followup_cannot_resurrect_cancel_and_valid_followup_bumps_version ... ok
+test tests::runs_resume::daemon_restart_recovers_interrupted_run_and_runs_resume_resumes_it ... ok
+test tests::runs_resume::runs_resume_budget_paused_run_succeeds_after_budget_set ... ok
+test tests::runs_resume::runs_resume_requires_authorization_and_allows_session ... ok
+test tests::runs_start_budget::apply_start_budget_propagates_failure ... ok
+test tests::runs_start_budget::fallback_cleanup_branch_hint_preserves_non_warsha_branch_prefix_guard ... ok
+test tests::runs_start_budget::budget_set_and_show_succeed_on_runless_project ... ok
+test tests::runs_start_budget::explicit_budget_on_runs_start_lifts_project_exhaustion ... ok
+test tests::runs_start_budget::fallback_cleanup_deregisters_worktree_and_deletes_branch_when_map_entry_missing ... ok
+test tests::runs_resume::runs_resume_resumes_paused_run_after_change_request ... ok
+test tests::runs_start_budget::fallback_cleanup_uses_worktree_branch_hint_when_porcelain_lookup_yields_none ... ok
+test tests::runs_resume::runs_resume_gate_c_changes_requested_reruns_coder_then_reviewer ... ok
+test tests::runs_start_budget::runs_start_budget_failure_cleans_up_worktree_dir ... ok
+test tests::runs_start_budget::runs_start_budget_failure_marks_run_failed_and_leaves_no_running_row ... ok
+test tests::skills_catalog::a_copyleft_skills_pack_refuses_the_catalog ... ok
+test tests::runs_start_budget::runs_start_records_the_budget_it_was_given ... ok
+test tests::skills_catalog::a_drifted_skills_lock_refuses_the_catalog ... ok
+test tests::skills_catalog::a_roles_catalog_is_its_skills_pack_and_a_gap_fails_closed ... ok
+test tests::spawn_hardening::env_probe ... ok
+test tests::spawn_hardening::fixture_marker ... ok
+test tests::skills_catalog::skills_list_reports_the_slash_command_catalog ... ok
+test tests::skills_catalog::the_skills_catalog_is_served_from_the_installed_registry ... ok
+test tests::skills_catalog::an_install_that_changed_after_the_skills_lock_refuses_the_catalog ... ok
+test tests::runs_start_budget::runs_start_refuses_over_budget_project_and_succeeds_after_budget_set ... ok
+test tests::spawn_hardening::a_failed_disconnect_leaves_the_row_enabled ... ok
+test wave2::k5_repair::pin_grammar_allows_legitimate_server_args_after_pinned_package ... ok
+test wave2::k5_repair::pin_grammar_handles_package_flag_options ... ok
+test wave2::k5_repair::pin_grammar_rejects_ranges_and_accepts_exact_pins ... ok
+test wave2::k5_repair::pin_grammar_rejects_wildcards_ranges_and_unpinned_semver ... ok
+test wave2::k5_repair::transport_bypass_accepts_clean_http_and_stdio ... ok
+test wave2::k5_repair::transport_bypass_rejects_a_non_stdio_command ... ok
+test wave2::k5_repair::transport_bypass_rejects_sse_with_command ... ok
+test wave2::tests::a_corrupt_integration_row_returns_an_error_naming_the_row ... ok
+test wave2::tests::a_corrupt_plugin_row_returns_an_error_naming_the_row ... ok
+test wave2::tests::a_corrupt_skill_row_returns_an_error_naming_the_row ... ok
+test wave2::tests::a_directory_key_cannot_name_a_parent ... ok
+test wave2::tests::a_directory_lists_and_a_file_reads_with_its_type ... ok
+test wave2::tests::a_harness_import_refuses_nothing_at_all_and_a_format_it_cannot_read ... ok
+test wave2::tests::a_harness_row_round_trips_and_a_broken_one_reads_from_the_columns ... ok
+test wave2::tests::a_model_record_round_trips ... ok
+test wave2::tests::a_named_skill_import_adopts_the_name_the_owner_typed ... ok
+test wave2::tests::a_package_launcher_must_name_a_pinned_release ... ok
+test wave2::tests::a_path_that_climbs_or_starts_elsewhere_is_refused ... ok
+test wave2::tests::a_plain_env_value_becomes_a_keychain_write_and_a_reference_in_the_row ... ok
+test wave2::tests::a_plugin_manifest_is_read_and_its_transport_is_checked ... ok
+test wave2::tests::a_plugin_row_round_trips_through_its_json_columns ... ok
+test wave2::tests::a_skill_pack_reads_its_front_matter_and_keeps_its_body ... ok
+test wave2::tests::a_skill_url_is_refused_and_a_json_row_is_read ... ok
+test wave2::tests::a_skill_without_front_matter_is_still_a_skill ... ok
+test wave2::tests::a_slug_folds_punctuation_and_never_comes_back_empty ... ok
+test wave2::tests::a_symlink_in_the_tree_is_not_offered ... ok
+test wave2::tests::an_imported_harness_keeps_its_stages_and_becomes_user_authored ... ok
+test wave2::tests::an_imported_harness_names_itself_when_the_file_gave_no_id ... ok
+test wave2::tests::an_integration_row_carries_no_token_and_its_status_says_what_is_on_file ... ok
+test wave2::tests::an_unclosed_front_matter_is_read_as_body_not_lost ... ok
+test wave2::tests::mime_types_come_from_the_extension_and_unknown_is_text ... ok
+test wave2::tests::resolve_inside_follows_the_filesystem_and_refuses_a_link_that_escapes ... ok
+test tests::spawn_hardening::a_fresh_daemon_seeds_every_bundled_pack_disabled ... ok
+test wave2::tests::the_files_root_is_the_repository_when_there_is_one_and_a_named_folder_when_there_is_not ... ok
+test tests::spawn_hardening::a_launch_gets_only_the_named_keychain_secret ... ok
+test tests::spawn_hardening::a_pack_cannot_read_another_packs_keychain_account ... ok
+test wave2::tests::seeding_fills_an_empty_catalog_and_leaves_an_edited_one_alone ... ok
+test tests::spawn_hardening::a_stored_row_the_policy_refuses_never_launches ... ok
+test tests::spawn_hardening::a_pack_may_name_its_own_keychain_account ... ok
+test tests::spawn_hardening::configure_refuses_before_filing_its_environment ... ok
+test tests::spawn_hardening::install_refuses_a_command_outside_the_allow_list ... ok
+test tests::spawn_hardening::install_refuses_an_unpinned_package_launch ... ok
+test tests::startup_logging::a_flood_of_refusals_is_counted_and_earns_one_line ... ok
+test tests::startup_logging::the_http_listener_sends_the_canonical_csp_and_framing_headers ... ok
+test tests::startup_logging::the_startup_listener_lines_are_written_once ... ok
+
+test result: ok. 353 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 29.99s
+
+     Running unittests src/main.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/warshad-66448259424c2c02)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/agent_provider.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/agent_provider-ceb33068e3534075)
+
+running 8 tests
+test an_unauthorized_caller_changes_no_routing ... ok
+test the_reserved_mock_provider_name_cannot_be_configured ... ok
+test roles_set_refuses_a_routing_it_could_not_honour ... ok
+test the_configured_provider_is_routed_and_only_a_runs_turn_runs ... ok
+test removing_a_provider_removes_the_routings_that_named_it ... ok
+test the_budget_in_the_routing_is_stored_and_comes_back_after_a_restart ... ok
+test returning_to_plan_mode_is_recorded_and_stored ... ok
+test a_restart_keeps_the_routing_and_the_approval_history ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.85s
+
+     Running tests/child_reaping.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/child_reaping-e8cdcb8c039ae3dc)
+
+running 5 tests
+test reap_probe_child ... ignored, a child process, not a test
+test a_handle_dropped_without_a_shutdown_still_reaps_its_children ... ok
+test shutting_the_daemon_down_kills_and_reaps_every_child ... ok
+test a_child_that_already_exited_does_not_stop_a_shutdown ... ok
+test a_restart_takes_the_data_directory_back_and_the_lock_file_stays ... ok
+
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.32s
+
+     Running tests/devices_pair.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/devices_pair-fb88b8837bdf5fc4)
+
+running 4 tests
+test a_string_payload_is_still_refused_in_serdes_own_words ... ok
+test a_qr_payload_walks_both_ends_of_the_pairing_round_trip ... ok
+test a_pairing_struct_is_accepted_in_the_shape_the_client_now_sends ... ok
+test a_minted_pairing_authenticates_the_session_and_dies_on_revoke ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.47s
+
+     Running tests/e2e_real_arabic_request.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/e2e_real_arabic_request-ee23b4d18b8032da)
+
+running 2 tests
+test test_real_mode_fails_cleanly_without_key ... ok
+test e2e_real_arabic_request_clinic_flow ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.39s
+
+     Running tests/e2e_request_to_artifact.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/e2e_request_to_artifact-653ed3bccfc91517)
+
+running 1 test
+test e2e_request_to_artifact ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+
+     Running tests/events_stream_sync.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/events_stream_sync-e81ba720bf8025b1)
+
+running 6 tests
+test windows_firewall_command_names_netsh_and_both_ports ... ok
+test scrub_event_payload_redacts_tokens_keys_and_bearer_credentials ... ok
+test a_cursor_the_ring_cannot_honour_answers_gap_and_resync ... ok
+test reconnecting_with_last_event_id_header_replays_later_frames_too ... ok
+test reconnecting_with_since_seq_replays_later_frames_in_exact_order ... ok
+test seq_is_monotonic_across_start_advance_approve_followup_cancel_artifacts ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.69s
+
+     Running tests/events_ws_auth.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/events_ws_auth-ce681606ee00b923)
+
+running 13 tests
+test a_token_in_the_url_is_not_a_credential_and_is_not_echoed ... ok
+test a_credential_carried_only_in_the_subprotocol_opens_the_events_socket ... ok
+test daemon_start_completes_promptly_with_in_memory_secrets ... ok
+test the_handshake_selects_the_data_plane_protocol_the_client_offered ... ok
+test a_caller_with_no_credential_gets_no_socket_and_so_no_stream ... ok
+test the_authorization_header_still_opens_the_events_socket_unchanged ... ok
+test every_refused_events_credential_is_refused_the_same_way ... ok
+test the_credential_never_reaches_the_wire_or_the_logs ... ok
+test a_paired_phone_secret_opens_the_events_socket_through_the_subprotocol ... ok
+test a_revoked_phone_cannot_replay_events_while_other_phone_continues ... ok
+test an_established_rpc_websocket_rejects_a_revoked_device_on_next_message ... ok
+test a_revoked_phone_loses_the_events_stream ... ok
+test the_subprotocol_credential_is_read_on_events_only ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.02s
+
+     Running tests/events_ws_live.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/events_ws_live-d7272b294b838184)
+
+running 2 tests
+test an_open_events_socket_receives_the_events_a_run_start_and_a_gate_decision_produce ... ok
+test a_run_start_with_no_socket_attached_is_persisted_and_readable_afterwards ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.73s
+
+     Running tests/gates_list.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/gates_list-d9f3befc56539e34)
+
+running 5 tests
+test the_gates_queue_refuses_an_unknown_run_and_a_caller_with_no_credential ... ok
+test a_paired_phone_reads_the_queue_it_is_asked_to_decide ... ok
+test named_keys_that_are_not_a_casing_of_the_argument_are_refused_as_invalid_params ... ok
+test a_required_param_binds_from_a_positional_array_and_from_either_casing_of_its_name ... ok
+test the_gates_queue_is_served_over_the_wire_in_the_flat_shape ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.54s
+
+     Running tests/m1_daemon.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/m1_daemon-530887cde51a8784)
+
+running 5 tests
+test daemon_with_in_memory_secrets_starts_promptly ... ok
+test second_instance_is_locked_out ... ok
+test daemon_shutdown_with_hanging_secret_store_completes_within_bound ... ok
+test unauthenticated_calls_are_rejected ... ok
+test restart_survives_with_state_intact ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.48s
+
+     Running tests/process_path_scope.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/process_path_scope-d04170dace833212)
+
+running 4 tests
+test a_data_dir_that_names_no_root_grants_nothing ... ok
+test a_program_the_daemon_owns_is_in_scope_under_every_spelling ... ok
+test a_sibling_of_the_data_dir_is_out_of_scope_however_it_is_named ... ok
+test a_link_out_of_the_data_dir_does_not_reach_inside_it ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/provider_persistence.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/provider_persistence-c44ccb897581a3a8)
+
+running 10 tests
+test adding_a_provider_refuses_input_it_cannot_use ... ok
+test providers_add_supports_standard_vendor_kinds_without_api_base ... ok
+test daemon_add_and_test_with_failing_primary_store_completes_within_timeout ... ok
+test a_key_pasted_with_surrounding_whitespace_is_stored_trimmed ... ok
+test removing_a_provider_removes_its_row_and_its_key ... ok
+test a_wrong_key_an_unreachable_endpoint_and_a_good_key_are_three_answers ... ok
+test a_provider_whose_key_the_keychain_lost_is_refused ... ok
+test providers_test_persists_last_test_outcome_and_auth_start_returns_api_key ... ok
+test a_provider_added_over_rpc_survives_a_restart_and_leaves_no_key_on_disk ... ok
+test providers_list_bounds_hanging_secret_store_and_omits_has_stored_key ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.41s
+
+     Running tests/security_identity.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/security_identity-f4a52c9c6e0f1958)
+
+running 6 tests
+test daemon_start_completes_promptly_with_in_memory_secrets ... ok
+test no_credential_and_a_near_miss_reach_no_authorized_method ... ok
+test process_and_mcp_control_are_owner_only_and_bounded_by_configuration ... ok
+test a_pairing_that_names_no_device_id_cannot_decide_a_gate ... ok
+test a_paired_device_is_a_session_but_not_the_owner ... ok
+test a_gate_decision_records_the_session_and_refuses_a_claimed_device ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.39s
+
+     Running tests/security_rate_limits.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/security_rate_limits-6e1a85bcb8e125db)
+
+running 10 tests
+test the_http_listener_answers_429_with_a_retry_after ... ok
+test daemon_start_completes_promptly_with_in_memory_secrets ... ok
+test a_read_without_a_credential_is_refused_before_it_reads ... ok
+test the_events_socket_is_bounded_per_caller ... ok
+test a_flood_of_bad_credentials_is_bounded_at_the_transport ... ok
+test pairing_is_bounded_before_anything_else ... ok
+test a_read_is_refused_by_the_method_tier_while_the_transport_still_answers ... ok
+test paid_work_is_bounded_before_it_can_spend ... ok
+test a_ceiling_belongs_to_the_identity_that_earned_it ... ok
+test the_default_ceilings_do_not_interrupt_a_working_session ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.81s
+
+     Running tests/sessions_rpc.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/sessions_rpc-259c36a16a14cc6f)
+
+running 1 test
+test test_sessions_rpc_list_tail_stop ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.80s
+
+     Running tests/settings_persistence.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/settings_persistence-5f0449518f96d6c9)
+
+running 2 tests
+test a_revoked_pairing_stays_revoked_and_a_refused_setting_is_not_stored ... ok
+test every_stored_setting_comes_back_after_a_restart ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.49s
+
+     Running tests/static_serving.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/static_serving-62da4f04d26706b7)
+
+running 7 tests
+test daemon_start_completes_promptly_with_in_memory_secrets ... ok
+test every_traversal_spelling_is_refused_and_reads_nothing ... ok
+test the_root_serves_index_html_unauthenticated_and_no_cache ... ok
+test a_client_route_falls_back_to_the_shell_and_a_missing_file_does_not ... ok
+test the_reserved_daemon_routes_are_never_served_from_the_bundle ... ok
+test without_a_bundle_configured_the_root_still_404s ... ok
+test a_hashed_asset_is_typed_and_served_immutable ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.41s
+
+     Running tests/wave2_rpc.rs (/home/moe/tools/clean17-final-a7266ce/target/debug/deps/wave2_rpc-3fabdc56254ba821)
+
+running 5 tests
+test test_wave2_files_rpc_tree_read_and_traversal_rejection ... ok
+test test_wave2_models_and_providers_test_rpc ... ok
+test test_wave2_integrations_rpc_and_credential_validation ... ok
+test test_wave2_harness_rpc_lifecycle ... ok
+test test_wave2_skills_and_plugins_rpc_lifecycle ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.48s
+
+   Doc-tests warsha_backends
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warsha_catalog
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warsha_cli
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warsha_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warsha_git
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warsha_pipeline
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warsha_providers
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warsha_relay
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warsha_remote
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warsha_store
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests warshad
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,18 @@
+{
+  "schema": "warsha-verdict/v1",
+  "run_id": "2026-11-29-clean17",
+  "commit": "a7266ceb9ba54b2ad158b8d646628fab9054048f",
+  "overall": "pass",
+  "reason": "All 5 acceptance gates pass (policy, git diff, UI primitives 106 tests, PointerTracePanel 6 tests, arch rules). Judge score 9/10 with two documented conservative limits (global aria-modal suppression, possible toast-scrim cover miss). No fixes claimed — cause of Windows WebView2 real-click failures remains UNCONFIRMED and NOT diagnosed. Native Windows WebView2 gate NOT RUN. Evidence reconstruction only (retrospective), no preimplementation checkpoint existed. Planner+verifier=lead capacity merge, implementer=Coding attempt-f627d0b9, reviewer=Judge attempt-65fe4580. Both typechecks now pass with fresh installed deps; old csstype failures resolved. Status: ready for owner external Windows verification, automated gates pass only.",
+  "limitations": [
+    "Native Windows WebView2 real-mouse verification NOT RUN (no Windows host)",
+    "Cause of Windows real-click failures is UNCONFIRMED — mitigation is cause-agnostic",
+    "Second failure family (pointer events reach radio but state reverts) not covered by fallback",
+    "Global aria-modal suppression is conservative (fallback suppressed when any aria-modal exists elsewhere on page)",
+    "Toast scrim may evade cover check (minor gap, toasts are corner notifications)",
+    "Retrospective evidence reconstruction — no preimplementation checkpoint existed",
+    "Planner+verifier role merge (lead capacity) recorded explicitly"
+  ],
+  "evidence_complete": true,
+  "retrospective_note": "Evidence reconstructed from finished lead logs at /home/moe/tools/clean17-final-a7266ce/logs, commit marker at /home/moe/tools/clean17-final-a7266ce/commit, Judge report at /home/moe/tools/judge-archive/judge-clean17.md. No preimplementation checkpoint existed for this run; state.json and checkpoints created now from completed work artifacts."
+}

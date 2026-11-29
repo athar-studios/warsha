@@ -1,0 +1,12 @@
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+
+ RUN  v2.1.9 /home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/packages/i18n
+
+ ✓ src/index.test.ts (52 tests) 658ms
+ ✓ src/v3/index.test.ts (12 tests) 239ms
+
+ Test Files  2 passed (2)
+      Tests  64 passed (64)
+   Start at  16:17:54
+   Duration  4.29s (transform 1.54s, setup 0ms, collect 2.32s, tests 897ms, environment 2ms, prepare 711ms)
+

@@ -1,0 +1,58 @@
+{
+  "schema": "warsha-gates/v1",
+  "run_id": "2026-11-29-clean17",
+  "commit": "a7266ceb9ba54b2ad158b8d646628fab9054048f",
+  "gates": [
+    {
+      "id": "G1",
+      "name": "Engineering policy check",
+      "command": "node scripts/check-engineering-policy.mjs",
+      "exit_code": 0,
+      "stdout": "policy: 8 checks, 0 failures",
+      "timestamp": "2026-11-29T15:50:54+04:00",
+      "verdict": "pass"
+    },
+    {
+      "id": "G2",
+      "name": "Git diff whitespace check",
+      "command": "git diff --check",
+      "exit_code": 0,
+      "stdout": "",
+      "timestamp": "2026-11-29T15:50:54+04:00",
+      "verdict": "pass"
+    },
+    {
+      "id": "G3",
+      "name": "UI primitives vitest (radioGeometry, pointerTrace)",
+      "command": "pnpm --dir packages/ui exec vitest run src/v3/primitives",
+      "exit_code": 0,
+      "stdout": "23 test files, 106 tests passed",
+      "timestamp": "2026-11-29T15:50:54+04:00",
+      "verdict": "pass"
+    },
+    {
+      "id": "G4",
+      "name": "PointerTracePanel vitest",
+      "command": "pnpm --dir apps/desktop exec vitest run src/v3/components/PointerTracePanel.test.tsx",
+      "exit_code": 0,
+      "stdout": "1 test file, 6 tests passed",
+      "timestamp": "2026-11-29T15:50:54+04:00",
+      "verdict": "pass"
+    },
+    {
+      "id": "G5",
+      "name": "Architecture rules check",
+      "command": "node scripts/check-arch.mjs",
+      "exit_code": 0,
+      "stdout": "arch: 5 rules, 0 violations",
+      "timestamp": "2026-11-29T15:50:54+04:00",
+      "verdict": "pass"
+    }
+  ],
+  "summary": {
+    "total": 5,
+    "passed": 5,
+    "failed": 0,
+    "not_run": 0
+  }
+}
