@@ -1,3 +1,7 @@
+## CLEAN-17 — fallback + pointer trace (NOT FIXES COMPLETE until owner Windows retest)
+- Branch `r-next/clean17-win` (base `bf4bd00`), decision `D-RN-CLEAN17-1`. Cause of the WebView2 real-click failure is still UNCONFIRMED. Added (A) a cause-agnostic geometric radio fallback (`radioGeometry.ts`, mounted once in `V3App`) and (B) an opt-in pointer trace + panel (Ctrl+Shift+Alt+P, localStorage `warsha.debug.pointerTrace`, or `debug=pointer`) so the owner's next Windows retest produces evidence: press the hotkey, click the dead control, Copy, paste into the report.
+- Verified only on Linux jsdom/Chromium-class tooling; native Windows WebView2 NOT RUN. Not claimed fixed. Nothing pushed/merged.
+
 ## Playwright EN+AR real-mouse walk on the merged build — 2026-11-29
 - Build of integration tip `c8ae444` code (`723fbbf`), served from `apps/desktop/dist` with the Tauri stub, against a healthy local `warshad`. Chromium, real `page.mouse.click` at element centres, EN+AR x DPR 1/2: picker 4 options + each of 4 segmented buttons selects (exclusive), Frame mode tabs, Settings language ar/en (with `dir` flip) and theme radios, keyboard Enter on picker, no page errors: **64/64 PASS** (`/home/moe/tools/playwright-ux/runs/2026-11-29-caeb4c1/{walk.mjs,results.json,shot-*.png}`). This is Linux Chromium, NOT WebView2; the CLEAN-16 native Windows gate is still NOT RUN.
 
