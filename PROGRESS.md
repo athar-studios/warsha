@@ -1,3 +1,6 @@
+## Playwright EN+AR real-mouse walk on the merged build — 2026-11-29
+- Build of integration tip `c8ae444` code (`723fbbf`), served from `apps/desktop/dist` with the Tauri stub, against a healthy local `warshad`. Chromium, real `page.mouse.click` at element centres, EN+AR x DPR 1/2: picker 4 options + each of 4 segmented buttons selects (exclusive), Frame mode tabs, Settings language ar/en (with `dir` flip) and theme radios, keyboard Enter on picker, no page errors: **64/64 PASS** (`/home/moe/tools/playwright-ux/runs/2026-11-29-caeb4c1/{walk.mjs,results.json,shot-*.png}`). This is Linux Chromium, NOT WebView2; the CLEAN-16 native Windows gate is still NOT RUN.
+
 ## CLEAN-1 live proof re-run on the merged tip (round 14) — 2026-11-29
 - Real OpenCode, 4 parallel swarm lanes, built from 723fbbf: `feedback completed`, 4/4 subtasks succeeded with non-empty `files_changed`/diff, integration checkout clean, scratch crate 4 tests pass. Evidence: `docs/runs/clean1-live-r14/` (raw: `/home/moe/tools/live-r14`). One run, one model; review roles on the fake provider. CLEAN-16 native WebView2 gate still NOT RUN.
 
