@@ -23,3 +23,5 @@ export * from './Kbd';
 export * from './Divider';
 export * from './VisuallyHidden';
 export * from './radioActivation';
+export * from './radioGeometry';
+export * from './pointerTrace';

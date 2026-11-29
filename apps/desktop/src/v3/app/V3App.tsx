@@ -1,9 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { WarshaClient } from '@warsha/client';
 import { I18nProvider, useT } from '@warsha/i18n/v3';
+import { useRadioGeometryFallback } from '@warsha/ui/v3';
 import '@warsha/ui/v3/fonts.css';
 import React, { useEffect, useState } from 'react';
 
+import { PointerTracePanel } from '../components/PointerTracePanel';
 import { Frame } from '../pages/frame/Frame';
 import { RouteOutlet, RouterProvider } from '../router';
 import { WebMcpBridge } from '../webmcp/WebMcpBridge';
@@ -29,6 +31,8 @@ function V3AppInner({ initialRoute }: { initialRoute?: string }): React.ReactEle
   const client = useClient();
   const clientResolved = useClientResolved();
   const t = useT();
+  // CLEAN-17: one document-level geometric radio fallback + the opt-in pointer trace, installed once for the app.
+  useRadioGeometryFallback();
   const [startupRoute, setStartupRoute] = useState<string | null>(initialRoute ?? null);
   const [startupError, setStartupError] = useState<StartupFailure | null>(null);
 
@@ -70,6 +74,7 @@ function V3AppInner({ initialRoute }: { initialRoute?: string }): React.ReactEle
   return (
     <RouterProvider initialPath={startupRoute ?? '/'}>
       <WebMcpBridge />
+      <PointerTracePanel />
       <Frame>
         {startupError !== null && (
           <div className="v3-danger-banner" role="alert">
