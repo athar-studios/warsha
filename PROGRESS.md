@@ -1,3 +1,8 @@
+## CLEAN-16 — merged mitigation, full gates on tip 723fbbf (NOT FIXES COMPLETE: native WebView2 gate NOT RUN) — 2026-11-29
+- `r-next/clean16-seg` fast-forwarded into `r-next/integration` at `723fbbf` (code `e89dd4e`, Judge PASS 8/10 on `5863d5e..d883b62`: `/home/moe/tools/judge-archive/judge-clean16-final.md`; `723fbbf` only rewords 4 comments, no Judge pass of its own). `main` untouched `5f4b742`; nothing published.
+- Gates run by the lead on the merged tip (fresh `CARGO_TARGET_DIR`/`TMPDIR` under `/home/moe/tools/clean16-final-723fbbf`, logs there): fmt 0, clippy workspace `-D warnings` 0, `cargo test --workspace` 1500 passed / 0 failed / 13 ignored, `src-tauri` fmt 0 + tests 13/0, vitest i18n 64 / client 214 / ui 407 / desktop 919, `apps/desktop tsc --noEmit` 0, `packages/ui typecheck` 0, eslint 0 errors / 1 old warning, vite build 0, policy 8/0, check-arch 0.
+- Status: cause of the Windows real-click failure remains unconfirmed; the change is a cause-agnostic mitigation. Native Windows WebView2 real-mouse verification was NOT RUN (no Windows host); the wine Chrome 120 rig neither reproduced the bug on the base nor is WebView2. Owner decision needed: run a native Windows click test, or accept the mitigation as unproven.
+
 # PROGRESS.md — Warsha Build Log
 
 ## CLEAN-16 — acceptance-run log record (docs only; typechecks FAILED, native gate NOT RUN) — 2026-11-29
