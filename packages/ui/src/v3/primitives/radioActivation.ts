@@ -1,9 +1,10 @@
 // packages/ui/src/v3/primitives/radioActivation.ts — CLEAN-16: activate a radio-like button once per gesture.
 //
-// Why not `onClick` alone: a `click` is only dispatched when pointerdown and pointerup land on the SAME element.
-// On Windows WebView2 owner hands-on reports showed segmented/radio buttons ignoring real mouse clicks while the
-// keyboard worked, i.e. the click was dropped between down and up (element replaced by a re-render, or focus moved).
-// So the choice is made on the primary-button `pointerdown` — the moment the owner commits to the press — and ALSO
+// Owner hands-on reports on Windows WebView2 showed segmented/radio buttons ignoring real mouse clicks while the
+// keyboard worked; the cause is unconfirmed. Different down/up targets do not necessarily suppress `click`:
+// their nearest common inclusive ancestor may receive it. No event trace here establishes a dropped click,
+// element replacement, focus movement or overlay as the cause. This is a cause-agnostic mitigation, not a diagnosis.
+// The choice is made on the primary-button `pointerdown` — the moment the owner commits to the press — and ALSO
 // on `click`, which still covers keyboard-synthesised clicks, assistive tech and any environment that does not
 // deliver pointer events. The click that directly follows an already-handled pointerdown is swallowed, so the
 // handler runs exactly once per physical gesture.
