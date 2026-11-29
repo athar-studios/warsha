@@ -1,5 +1,10 @@
 # PROGRESS.md — Warsha Build Log
 
+## CLEAN-16 — segmented/radio controls ignore real mouse clicks on Windows WebView2 (2026-11-29)
+- Code `e89dd4e` on `r-next/clean16-seg` (base 5863d5e): shared `radioActivation` helper (pointerdown + click, once per gesture) applied to all 19 `role="radio"` sites; CLEAN-10 `pointer-events` inversion removed from `Segmented.tsx`; tests in `Segmented.test.tsx`, `radioActivation.test.tsx`, `GeneralSection.radio.test.tsx` (test-only PointerEvent polyfill). Decision `D-RN-CLEAN16-1`.
+- Honest status: cause-agnostic mitigation; NOT proven on WebView2 (not runnable here). The unmodified build also passed in the wine Chrome rig. `aria-pressed` groups (onboarding language/provider pickers, ThemeToggle, AssistantTab, ...) were not converted. The owner's Windows retest is the deciding proof.
+- Gates: packages/ui vitest 59 files / 407 tests, apps/desktop vitest 94 files / 919 tests, tsc 0, eslint 0 errors / 1 old warning, policy 8/0. Real-click probe (wine Chrome 120 + xdotool) on the fixed build: 8/8 at DPR 1 and 1.5.
+
 ## FIXES COMPLETE — CLEAN-15 (ledger-only correction round) — 2026-11-29
 - No code changed. Corrected the ledger after external review of H1 (CLEAR; Linux hands-on test passed). `D-RN-CLEAN15-1` in `DECISIONS.md` records a real, UNFIXED, DEFERRED defect: `SubtaskOutcome::with_message` at `crates/warsha-pipeline/src/swarm_runtime.rs:532` is a no-op (`fn with_message(self, _message: &str) -> Self { self }`) and drops the subtask error message passed from `crates/warsha-pipeline/src/swarm_runtime.rs:506`; the sibling `with_join_error` (line 527) likewise discards its error.
 - Correction: this defect was recorded NOWHERE before this round (not in `PROGRESS.md`, `DECISIONS.md`, `PLAN.md` or the Judge archive). The round-13 status report's statement that it was "recorded as deferred" was not true; no earlier ledger line made that claim, it was only in that report.
