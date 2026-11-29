@@ -11,6 +11,8 @@
 
 import type React from 'react';
 
+import { traceRadioActivation } from './pointerTrace';
+
 /** A mouse click always carries `detail >= 1`; keyboard/AT-synthesised clicks carry 0 and need a time window. */
 const SYNTHETIC_CLICK_WINDOW_MS = 1500;
 
@@ -37,6 +39,31 @@ export interface RadioActivationProps<E extends HTMLElement = HTMLElement> {
  */
 const handledAt = new WeakMap<EventTarget, number>();
 
+/** The radio a geometric fallback (./radioGeometry) is clicking right now; lets the trace label that activation. */
+let geometryTarget: EventTarget | null = null;
+
+/**
+ * CLEAN-17 hook for the geometric fallback: activate `radio` once through its own React `onClick` (so exactly one
+ * `onChange` runs, through the same path as a normal click), then record it in the `handledAt` flow so a real
+ * click that later reaches the radio for the same physical gesture is swallowed like any other follow-up click.
+ */
+export function activateRadioViaGeometry(radio: HTMLElement): void {
+  // A stale flag from an earlier click-less pointerdown must not swallow this activation.
+  handledAt.delete(radio);
+  geometryTarget = radio;
+  try {
+    radio.click();
+  } finally {
+    geometryTarget = null;
+  }
+  handledAt.set(radio, Date.now());
+}
+
+/** Drops the "gesture already handled" flag of `radio` (the fallback calls this when the next gesture starts). */
+export function forgetRadioGesture(radio: EventTarget): void {
+  handledAt.delete(radio);
+}
+
 export function radioActivation<E extends HTMLElement = HTMLElement>(
   onActivate: () => void,
   options: RadioActivationOptions<E> = {}
@@ -49,6 +76,7 @@ export function radioActivation<E extends HTMLElement = HTMLElement>(
       // Primary button only: right/middle presses (and the 0 of touch/pen contact) — `button === 0`.
       if (event.button !== 0) return;
       handledAt.set(event.currentTarget, Date.now());
+      traceRadioActivation('pointerdown', event.currentTarget);
       onActivate();
     },
     onClick: (event) => {
@@ -61,6 +89,10 @@ export function radioActivation<E extends HTMLElement = HTMLElement>(
         // (`detail === 0`) is only the follow-up inside a short window.
         if (event.detail > 0 || Date.now() - at <= SYNTHETIC_CLICK_WINDOW_MS) return;
       }
+      traceRadioActivation(
+        geometryTarget === event.currentTarget ? 'geometry' : 'click',
+        event.currentTarget
+      );
       onActivate();
     },
     onKeyDown: (event) => {
