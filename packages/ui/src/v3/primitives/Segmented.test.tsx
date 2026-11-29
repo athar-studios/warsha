@@ -130,7 +130,7 @@ describe('Segmented primitive', () => {
     it('selection survives the pressed button being replaced before any click is dispatched', () => {
       const handleChange = vi.fn();
       function Harness({ epoch }: { epoch: number }) {
-        // A new key per render replaces the DOM nodes, like the WebView2 failure mode (down/up targets differ).
+        // A new key per render replaces the DOM nodes, to simulate a down/up target mismatch (a hypothesis only; the WebView2 cause is unconfirmed).
         return (
           <div key={epoch}>
             <Segmented options={options} value="simple" onChange={handleChange} />

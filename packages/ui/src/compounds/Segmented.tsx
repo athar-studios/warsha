@@ -13,7 +13,7 @@
 // through `.warsha-control` in `tokens.css`.
 //
 // CLEAN-16: an option activates on primary-button pointerdown AND on click, once per gesture
-// (`../v3/primitives/radioActivation`), so a click that WebView2 drops between down and up still selects.
+// (`../v3/primitives/radioActivation`), so a click that never reaches this element (cause unconfirmed; suspected on Windows WebView2) still selects.
 
 import React, { useCallback } from 'react';
 

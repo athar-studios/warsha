@@ -33,7 +33,7 @@ function Tree({ locale, epoch = 0 }: { locale: Locale; epoch?: number }): React.
           <ClientProvider client={createClientOnce}>
             <DataReadyProvider>
               <LocaleProbe />
-              {/* A new key per epoch replaces the whole section DOM: the WebView2 down/up-target mismatch. */}
+              {/* A new key per epoch replaces the whole section DOM: simulates a down/up-target mismatch (hypothesis; WebView2 cause unconfirmed). */}
               <GeneralSection key={epoch} />
             </DataReadyProvider>
           </ClientProvider>
@@ -50,7 +50,9 @@ async function languageGroup(): Promise<HTMLElement> {
 }
 
 function langButton(group: HTMLElement, value: 'ar' | 'en'): HTMLElement {
-  const button = group.querySelector<HTMLElement>(`[data-action="settings.language.set"][data-value="${value}"]`);
+  const button = group.querySelector<HTMLElement>(
+    `[data-action="settings.language.set"][data-value="${value}"]`
+  );
   if (!button) throw new Error(`no ${value} language button`);
   return button;
 }
@@ -70,11 +72,15 @@ describe('GeneralSection language / theme radios (CLEAN-16)', () => {
     expect(document.documentElement.lang).toBe('en');
     expect(document.documentElement.dir).toBe('ltr');
     expect(
-      within(screen.getByRole('radiogroup', { name: 'Language' })).getByRole('radio', { name: 'English' })
+      within(screen.getByRole('radiogroup', { name: 'Language' })).getByRole('radio', {
+        name: 'English',
+      })
     ).toHaveAttribute('aria-checked', 'true');
 
     // Click alone (keyboard-synthesised / assistive tech): no pointerdown precedes it.
-    fireEvent.click(langButton(screen.getByRole('radiogroup', { name: 'Language' }), 'ar'), { detail: 0 });
+    fireEvent.click(langButton(screen.getByRole('radiogroup', { name: 'Language' }), 'ar'), {
+      detail: 0,
+    });
     await waitFor(() => expect(screen.getByTestId('locale-probe')).toHaveTextContent('ar'));
   });
 
@@ -132,8 +138,8 @@ describe('GeneralSection language / theme radios (CLEAN-16)', () => {
     const group = await languageGroup();
     const pressed = langButton(group, 'en');
     fireEvent.pointerDown(pressed, { button: 0 });
-    // The locale change re-renders the tree; additionally force a full remount of the section, as WebView2
-    // would see it, and never dispatch the click.
+    // The locale change re-renders the tree; additionally force a full remount of the section, to simulate a
+    // hypothesised WebView2 failure (cause unconfirmed), and never dispatch the click.
     view.rerender(<Tree locale="ar" epoch={1} />);
     await act(async () => {});
     expect(pressed.isConnected).toBe(false);
@@ -143,15 +149,15 @@ describe('GeneralSection language / theme radios (CLEAN-16)', () => {
   it('theme radios activate on pointerDown too', async () => {
     render(<Tree locale="en" />);
     const group = await waitFor(() => screen.getByRole('radiogroup', { name: 'Theme' }));
-    const dark = group.querySelector<HTMLElement>('[data-action="settings.theme.set"][data-value="dark"]');
+    const dark = group.querySelector<HTMLElement>(
+      '[data-action="settings.theme.set"][data-value="dark"]'
+    );
     if (!dark) throw new Error('no dark theme button');
     expect(dark).toHaveAttribute('aria-checked', 'false');
     fireEvent.pointerDown(dark, { button: 0 });
     await waitFor(() =>
       expect(
-        screen
-          .getByRole('radiogroup', { name: 'Theme' })
-          .querySelector('[data-value="dark"]')
+        screen.getByRole('radiogroup', { name: 'Theme' }).querySelector('[data-value="dark"]')
       ).toHaveAttribute('aria-checked', 'true')
     );
   });
