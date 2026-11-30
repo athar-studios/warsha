@@ -1,3 +1,10 @@
+## CLEAN-20 — CLEAN-19 ledger correction — FIXES COMPLETE (2026-12-01)
+- **Scope**: ledger only, NO code change. External verification of CLEAN-19 said the fix is correct and all gates passed; the paper was wrong. Corrected in `fb35765`: the CLEAN-19 "Honest limits" bullet no longer says "not reproduced in a browser" / "Lead gates and Judge not yet run"; `/home/moe/tools/judge-archive/judge-clean19.md` now cites the real docs commit `db53624` instead of the nonexistent `b536243` (original text kept inside an explicit correction note; `git cat-file -t b536243` fails).
+- **Judge**: attempt-dd47e51a PASS 100/100 on `dc68c89..fb35765` (`/home/moe/tools/judge-archive/judge-clean20.md`). Lead re-ran: `git cat-file` checks, stale-phrase greps, `node scripts/check-engineering-policy.mjs` (8 checks, 0 failures), `git diff --check dc68c89` (0); diff is `PROGRESS.md` only (+2/-1).
+- **Gates**: no code changed since `dc68c89`, so the CLEAN-19 full gates (21/21 exit 0, fresh dirs, workspace tests run twice 1500/0/13) still describe the code; they were not re-run.
+- **Merge**: `r-next/clean20-ledger` fast-forwarded into `r-next/integration`; `main` untouched `5f4b742`; nothing pushed/published.
+- **Still open**: owner native Windows WebView2 hands-on retest (NOT tested here; CLEAN-17 cause unconfirmed; pointer trace panel Ctrl+Shift+Alt+P available); deferred R-2 orphan repo, D-RN-CLEAN13-1 Option B, onboarding merges frozen.
+
 ## CLEAN-19 — geometric fallback visibility fix — FIXES COMPLETE (2026-12-01)
 - **Branch** `r-next/clean19-fallback` (base `1838e77`), code commit `0fc67cd`, decision `D-RN-CLEAN19-1`. `main` untouched; nothing pushed/merged/published.
 - **Defect**: found by external verification of CLEAN-18, introduced by CLEAN-17 commit `9fa0971`. On Settings at viewport 1440x500, clicking the Inbox/project button (or empty space) in the sticky toolbar activated a hidden setting's `button[role=radio]` scrolled underneath the toolbar and flipped the app language en<->ar.
