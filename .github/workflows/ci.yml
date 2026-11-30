@@ -470,6 +470,14 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # csstype is pinned to one version by pnpm.overrides in package.json; two copies make identical
+      # CSSProperties types unassignable (TS2322, CLEAN-16/18). scripts/check-single-version.mjs fails
+      # if pnpm-lock.yaml ever lists more than one version of a guarded package. Self-test first.
+      - name: Single-version dependencies
+        run: |
+          node scripts/check-single-version.mjs --self-test
+          node scripts/check-single-version.mjs
+
       # apps/desktop/e2e/harness.ts — the 1609-line stub daemon every desktop visual, layout and a11y
       # case drives, and the RPC_METHODS table the wire-contract step below reads — sits outside
       # apps/desktop/tsconfig.json's `include`, so the typecheck above never opened it. It goes through

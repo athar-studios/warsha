@@ -15,6 +15,7 @@
     "arch": "node scripts/check-arch.mjs",
     "policy": "node scripts/check-engineering-policy.mjs",
     "versions": "node scripts/check-versions.mjs",
+    "deps:single": "node scripts/check-single-version.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,json,md,css,html}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,json,md,css,html}\"",
     "rust:check": "cargo fmt --all --check && cargo clippy -q --workspace --all-targets -- -D warnings && cargo test --workspace",
@@ -36,6 +37,11 @@
     "prettier": "^3.3.0",
     "typescript": "^5.5.0",
     "vitest": "^2.0.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "csstype": "3.2.3"
+    }
   },
   "engines": {
     "node": ">=20.0.0",
