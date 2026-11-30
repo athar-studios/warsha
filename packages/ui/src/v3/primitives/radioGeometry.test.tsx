@@ -285,3 +285,151 @@ describe('radioGeometry fallback (CLEAN-17)', () => {
     uninstall = installRadioGeometryFallback();
   });
 });
+
+describe('radioGeometry fallback — visibility and cover rules (CLEAN-19)', () => {
+  function StickyHarness({ onChange }: { onChange: (v: string) => void }): React.ReactElement {
+    return (
+      <div>
+        <header data-testid="toolbar" style={{ position: 'sticky', top: 0 }}>
+          <button type="button" data-testid="inbox">
+            Inbox
+          </button>
+          <div data-testid="toolbar-gap" />
+        </header>
+        <div data-testid="scroller" style={{ overflow: 'auto' }}>
+          <Segmented options={OPTIONS} value="a" onChange={onChange} />
+        </div>
+        <div data-testid="overlay" />
+      </div>
+    );
+  }
+
+  beforeEach(() => {
+    originalEfp = document.elementsFromPoint;
+    __setRadioGeometryAllowUntrustedForTests(true);
+    uninstall = installRadioGeometryFallback();
+  });
+
+  afterEach(() => {
+    uninstall();
+    __setRadioGeometryAllowUntrustedForTests(false);
+    Element.prototype.getBoundingClientRect = originalRect;
+    if (originalEfp) document.elementsFromPoint = originalEfp;
+    else Reflect.deleteProperty(document, 'elementsFromPoint');
+  });
+
+  it('(a) does not activate a radio whose rect holds the point but that is not in the hit-test stack (scrolled away)', () => {
+    const onChange = vi.fn();
+    render(<StickyHarness onChange={onChange} />);
+    radioB();
+    const gap = screen.getByTestId('toolbar-gap');
+    stage(() => [gap, screen.getByTestId('toolbar'), document.body]);
+
+    down(gap);
+    down(screen.getByTestId('overlay'));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('(b) does not activate a radio under empty space of a position:sticky header', () => {
+    const onChange = vi.fn();
+    render(<StickyHarness onChange={onChange} />);
+    const radio = radioB();
+    const gap = screen.getByTestId('toolbar-gap');
+    stage(() => [gap, screen.getByTestId('toolbar'), radio]);
+
+    down(gap);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('(b2) does not activate under an element whose ancestor is position:fixed', () => {
+    const onChange = vi.fn();
+    render(
+      <div>
+        <div data-testid="fixed" style={{ position: 'fixed' }}>
+          <span data-testid="fixed-child" />
+        </div>
+        <Segmented options={OPTIONS} value="a" onChange={onChange} />
+      </div>
+    );
+    const radio = radioB();
+    const child = screen.getByTestId('fixed-child');
+    stage(() => [child, screen.getByTestId('fixed'), radio]);
+
+    down(child);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('(c) does not activate when the click lands on a button inside the sticky header above a radio in the stack', () => {
+    const onChange = vi.fn();
+    render(<StickyHarness onChange={onChange} />);
+    const radio = radioB();
+    const inbox = screen.getByTestId('inbox');
+    stage(() => [inbox, screen.getByTestId('toolbar'), radio]);
+
+    down(inbox);
+    fireEvent.pointerUp(inbox, { button: 0 });
+    fireEvent.click(inbox, { detail: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a[href]', () => Object.assign(document.createElement('a'), { href: '#x' })],
+    ['role=tab', () => Object.assign(document.createElement('div'), { role: 'tab' })],
+  ])('does not activate under an interactive %s above the radio', (_name, make) => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const radio = radioB();
+    const cover = make();
+    if (cover.role) cover.setAttribute('role', cover.role);
+    document.body.appendChild(cover);
+    stage(() => [cover, radio]);
+
+    try {
+      down(cover);
+      expect(onChange).not.toHaveBeenCalled();
+    } finally {
+      cover.remove();
+    }
+  });
+
+  it('does not activate when elementsFromPoint is unavailable (no proof the radio is visible)', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const overlay = screen.getByTestId('overlay');
+    radioB();
+    stage(() => []);
+    Reflect.deleteProperty(document, 'elementsFromPoint');
+
+    down(overlay);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('(d) a transparent non-interactive, non-sticky layer above a truly visible radio still activates exactly once', () => {
+    const onChange = vi.fn();
+    render(<StickyHarness onChange={onChange} />);
+    const overlay = screen.getByTestId('overlay');
+    const radio = radioB();
+    stage(() => [overlay, radio, screen.getByTestId('scroller')]);
+
+    down(overlay);
+    fireEvent.pointerUp(overlay, { button: 0 });
+    fireEvent.click(overlay, { detail: 1 });
+    fireEvent.click(radio, { detail: 1 });
+    expect(onChange.mock.calls).toEqual([['b']]);
+  });
+
+  it('a sticky ancestor that holds the radio itself is not a cover', () => {
+    const onChange = vi.fn();
+    render(
+      <div data-testid="sticky-host" style={{ position: 'sticky' }}>
+        <Harness onChange={onChange} />
+      </div>
+    );
+    const overlay = screen.getByTestId('overlay');
+    const radio = radioB();
+    stage(() => [overlay, radio]);
+
+    down(overlay);
+    expect(onChange.mock.calls).toEqual([['b']]);
+  });
+});
