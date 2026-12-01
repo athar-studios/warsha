@@ -4119,3 +4119,5 @@ D-RN-FIX-LAUNCH-1: Hardening launch, token validation, and relay stub (P10).
   2. Hash computed via `command -v sha256sum` with a `shasum -a 256` fallback; Linux and Windows git-bash still use `sha256sum` (identical behaviour).
   3. Offline guard `scripts/check-bundle-globs.mjs` (`pnpm check:bundle-globs`): asserts the Warsha_ prefix on both workflows' Linux globs and the sha fallback in the validate step, with a built-in mutation self-test. Not wired into `check-engineering-policy.mjs`, which validates policy docs rather than workflows.
 - **Not run**: the workflow itself (no push/dispatch permitted); validation is static only.
+
+- D-RN-CI-GLOB-1 addendum: macOS runners ship bash 3.2 (no `globstar`); the validate step now tolerates a missing globstar (`**` degrades to `*`, still matching bundle/<kind>/<file>). Found by CI run 46699339482 (log: "shopt: globstar: invalid shell option name").

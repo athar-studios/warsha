@@ -154,7 +154,10 @@ jobs:
           BUNDLE_PATHS: ${{ matrix.bundle_paths }}
         run: |
           set -euo pipefail
-          shopt -s globstar nullglob
+          # macOS runners ship bash 3.2, which has no globstar: there `**` degrades
+          # to a single-level `*`, which still matches bundle/<kind>/<file>.
+          shopt -s globstar 2>/dev/null || true
+          shopt -s nullglob
           mkdir -p evidence
           : > evidence/bundle-manifest.txt
           count=0
