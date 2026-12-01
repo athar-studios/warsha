@@ -1,0 +1,4 @@
+
+> @warsha/ui@0.3.1 typecheck /home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/packages/ui
+> tsc --noEmit && tsc --noEmit -p tsconfig.storybook.json
+

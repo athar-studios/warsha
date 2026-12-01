@@ -327,6 +327,44 @@ jobs:
         run: cargo test --workspace --all-targets
 
   # ============================================================
+  # Tauri Shell: fmt, clippy, test for apps/desktop/src-tauri
+  # Runs on Linux with webkit2gtk/gtk/appindicator/rsvg dev deps
+  # ============================================================
+  tauri-shell:
+    name: Tauri Shell (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ runner.os }}-cargo-tauri-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install system dependencies (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libsqlite3-dev pkg-config
+
+      - name: Check formatting (tauri)
+        run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+
+      - name: Run clippy (tauri)
+        run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Run tests (tauri)
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+  # ============================================================
   # Secret scan: gitleaks, pinned binary, the repo's own config, hard-fail
   # ============================================================
   secret-scan:
@@ -431,6 +469,14 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
+
+      # csstype is pinned to one version by pnpm.overrides in package.json; two copies make identical
+      # CSSProperties types unassignable (TS2322, CLEAN-16/18). scripts/check-single-version.mjs fails
+      # if pnpm-lock.yaml ever lists more than one version of a guarded package. Self-test first.
+      - name: Single-version dependencies
+        run: |
+          node scripts/check-single-version.mjs --self-test
+          node scripts/check-single-version.mjs
 
       # apps/desktop/e2e/harness.ts — the 1609-line stub daemon every desktop visual, layout and a11y
       # case drives, and the RPC_METHODS table the wire-contract step below reads — sits outside
@@ -645,13 +691,14 @@ jobs:
   summary:
     name: Summary
     runs-on: ubuntu-latest
-    needs: [rust, typescript, codeql, actionlint, secret-scan]
+    needs: [rust, typescript, tauri-shell, codeql, actionlint, secret-scan]
     if: always()
     steps:
       - name: Check all jobs passed
         run: |
           if [[ "${{ needs.rust.result }}" != "success" ]]; then echo "Rust failed"; exit 1; fi
           if [[ "${{ needs.typescript.result }}" != "success" ]]; then echo "TypeScript failed"; exit 1; fi
+          if [[ "${{ needs.tauri-shell.result }}" != "success" ]]; then echo "Tauri Shell failed"; exit 1; fi
           if [[ "${{ needs.codeql.result }}" != "success" ]]; then echo "CodeQL failed"; exit 1; fi
           if [[ "${{ needs.actionlint.result }}" != "success" ]]; then echo "Actionlint failed"; exit 1; fi
           if [[ "${{ needs.secret-scan.result }}" != "success" ]]; then echo "Secret scan failed"; exit 1; fi

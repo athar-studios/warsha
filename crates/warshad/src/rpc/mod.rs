@@ -18,7 +18,8 @@ use warsha_core::*;
 use warsha_pipeline::{AgentMode, BackendKit, ModeTransition, SlashCommand};
 use warsha_providers::OneClickProvider;
 use warsha_store::{
-    Store, StoredHarness, StoredIntegration, StoredPlugin, StoredProvider, StoredSkill,
+    Store, StoredDevice, StoredHarness, StoredIntegration, StoredPlugin, StoredProvider,
+    StoredSkill,
 };
 
 use crate::skills::{catalog_from_registry, verified_skill_registry};
@@ -165,6 +166,31 @@ impl WarshaRpc {
         self.state
             .settings
             .save_pairings(pairings)
+            .await
+            .map_err(|error| rpc_error(error.to_string()))
+    }
+
+    /// Write one paired device's public identity into the `devices` table.
+    ///
+    /// The pairing secret is not this row: `save_pairings` owns that credential.
+    /// What survives here is the identity `devices.list` rebuilds after a restart,
+    /// including a revocation — a revoked device keeps its row so the next start
+    /// does not forget the owner already cut it off.
+    pub(crate) async fn persist_device(
+        &self,
+        device: &warsha_remote::DeviceIdentity,
+    ) -> RpcResult<()> {
+        let stored = StoredDevice {
+            id: device.device_id,
+            name: device.name.clone(),
+            public_key: device.static_public,
+            paired_at: device.created_at,
+            revoked: device.revoked,
+            revoked_at: device.revoked_at,
+        };
+        self.state
+            .store
+            .save_device(&stored)
             .await
             .map_err(|error| rpc_error(error.to_string()))
     }
@@ -573,6 +599,23 @@ impl WarshaRpc {
         Ok(transition)
     }
 
+    pub(crate) async fn persist_provider_test_outcome(
+        &self,
+        name: &str,
+        ok: bool,
+        tested_at: u64,
+        error: Option<&str>,
+    ) {
+        if let Err(err) = self
+            .state
+            .settings
+            .record_provider_test_result(name, ok, tested_at, error)
+            .await
+        {
+            warn!("failed to persist providers.test outcome for {name}: {err}");
+        }
+    }
+
     pub(crate) async fn resolve_test_model(
         &self,
         provider: &StoredProvider,
@@ -643,6 +686,61 @@ impl WarshaRpc {
         let registry = verified_skill_registry(&self.state.config.data_dir, &rows)
             .map_err(rpc_policy_refused)?;
         catalog_from_registry(&registry, &rows, None).map_err(rpc_policy_refused)
+    }
+
+    pub(crate) async fn resolve_github_token(&self) -> Option<(String, &'static str)> {
+        if let Ok(secret) = self
+            .state
+            .secrets
+            .load(&wave2::integration_secret_account("github"))
+            .await
+        {
+            let trimmed = secret.trim().to_string();
+            if !trimmed.is_empty() {
+                return Some((trimmed, "integrations"));
+            }
+        }
+        if let Ok(secret) = self.state.secrets.load("github_token").await {
+            let trimmed = secret.trim().to_string();
+            if !trimmed.is_empty() {
+                return Some((trimmed, "secrets"));
+            }
+        }
+        if let Some(client) = &self.state.github {
+            let trimmed = client.token().trim().to_string();
+            if !trimmed.is_empty() {
+                return Some((trimmed, "keychain"));
+            }
+        }
+        None
+    }
+
+    pub(crate) async fn resolve_projects_parent_dir(
+        &self,
+        parent_dir: Option<String>,
+    ) -> RpcResult<PathBuf> {
+        match parent_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+        {
+            Some(path_str) => {
+                let path = PathBuf::from(path_str);
+                if !path.is_dir() {
+                    return Err(rpc_invalid_params(format!(
+                        "parent directory `{path_str}` does not exist or is not a directory"
+                    )));
+                }
+                Ok(path)
+            }
+            None => {
+                let default_dir = self.state.config.data_dir.join("projects");
+                tokio::fs::create_dir_all(&default_dir)
+                    .await
+                    .map_err(rpc_error)?;
+                Ok(default_dir)
+            }
+        }
     }
 }
 

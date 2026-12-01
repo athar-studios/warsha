@@ -22,6 +22,7 @@ import {
   decodeRunFinished,
   decodeRoutine,
   decodeRunSummary,
+  decodeSession,
   encodeBackendKit,
   parseWarshaEvent,
   pairingDataFromQrPayload,
@@ -226,7 +227,7 @@ describe('client', () => {
         jsonrpc: '2.0',
         id: 1,
         method: 'projects.create',
-        params: { name: 'New Project', description: 'مشروع جديد', language: 'ar' },
+        params: { name: 'New Project', description: 'مشروع جديد', language: 'ar', repo_path: null },
       }),
     });
     expect(project.name).toBe('New Project');
@@ -242,7 +243,7 @@ describe('client', () => {
     await client.createProject('n', 'd', 'en');
 
     const params = sentParams(0);
-    expect(Object.keys(params).sort()).toEqual(['description', 'language', 'name']);
+    expect(Object.keys(params).sort()).toEqual(['description', 'language', 'name', 'repo_path']);
   });
 
   it('converts budget.show cents into the USD the screens render', async () => {
@@ -1104,6 +1105,100 @@ describe('parseWarshaEvent', () => {
   it('rejects an unknown stage', () => {
     const frame = JSON.stringify({ id: 'e', run_id: 'r', stage: 'nope', kind: 'agent_step' });
     expect(() => parseWarshaEvent(frame)).toThrow('Malformed event frame: unknown "stage"');
+  });
+
+  it('decodes a secretary-role event and still rejects an unknown role', () => {
+    const secretary = parseWarshaEvent(
+      JSON.stringify({
+        id: 'evt-sec',
+        run_id: 'run-sec',
+        stage: 'idea',
+        role: 'secretary',
+        kind: 'agent_step',
+        payload: { text: 'noted' },
+        created_at: '2026-10-28T00:00:02Z',
+      })
+    );
+    expect(secretary.role).toBe('secretary');
+    expect(secretary.runId).toBe('run-sec');
+
+    const unknown = JSON.stringify({
+      id: 'evt-bad',
+      run_id: 'run-bad',
+      stage: 'idea',
+      role: 'not-a-role',
+      kind: 'agent_step',
+      created_at: '2026-10-28T00:00:03Z',
+    });
+    expect(() => parseWarshaEvent(unknown)).toThrow('Malformed event frame: unknown "role"');
+  });
+
+  it('decodes wire-serialized p_m and q_a roles to canonical pm and qa (D-R12-DEVMODE-1)', () => {
+    const pmEvent = parseWarshaEvent(
+      JSON.stringify({
+        id: 'evt-pm',
+        run_id: 'run-pm',
+        stage: 'prd_spec',
+        role: 'p_m',
+        kind: 'agent_step',
+        payload: { text: 'prd generated' },
+        created_at: '2026-10-28T00:00:01Z',
+      })
+    );
+    expect(pmEvent.role).toBe('pm');
+
+    const qaEvent = parseWarshaEvent(
+      JSON.stringify({
+        id: 'evt-qa',
+        run_id: 'run-qa',
+        stage: 'review_qa_security',
+        role: 'q_a',
+        kind: 'agent_step',
+        payload: { text: 'qa completed' },
+        created_at: '2026-10-28T00:00:02Z',
+      })
+    );
+    expect(qaEvent.role).toBe('qa');
+  });
+
+  it('decodes wire-serialized p_m and q_a roles to canonical pm and qa in decodeSession (D-R13-SESSION-ROLE-1)', () => {
+    const pmSession = decodeSession({
+      id: 's-pm',
+      run_id: 'run-pm',
+      project_id: 'p-1',
+      role: 'p_m',
+      stage: 'prd_spec',
+      status: 'completed',
+      started_at: '2026-10-28T00:00:00Z',
+      ended_at: '2026-10-28T00:00:30Z',
+      parent_session_id: null,
+      active_child_session_id: null,
+      provider: 'anthropic',
+      model: 'claude-3-5-sonnet',
+      failover_count: 0,
+      total_tokens: 150,
+      cost_cents: 5,
+    });
+    expect(pmSession.role).toBe('pm');
+
+    const qaSession = decodeSession({
+      id: 's-qa',
+      run_id: 'run-qa',
+      project_id: 'p-1',
+      role: 'q_a',
+      stage: 'review_qa_security',
+      status: 'completed',
+      started_at: '2026-10-28T00:01:00Z',
+      ended_at: '2026-10-28T00:01:30Z',
+      parent_session_id: null,
+      active_child_session_id: null,
+      provider: 'openai',
+      model: 'gpt-4o',
+      failover_count: 0,
+      total_tokens: 280,
+      cost_cents: 8,
+    });
+    expect(qaSession.role).toBe('qa');
   });
 
   it('rejects a non-object frame', () => {
@@ -3334,5 +3429,205 @@ describe('R-EXT-2 run_finished and MCP call decoders', () => {
     );
     expect(call).not.toBeNull();
     expect(Object.keys(call ?? {}).sort()).toEqual(['phase', 'questionId', 'server', 'tool']);
+  });
+});
+
+describe('project source options client methods', () => {
+  it('getGithubStatus calls projects.github_status and decodes response', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ configured: true, source: 'integrations' }));
+
+    const status = await client.getGithubStatus();
+
+    expect(status).toEqual({ configured: true, source: 'integrations' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/rpc',
+      expect.objectContaining({
+        body: expect.stringContaining('"method":"projects.github_status"'),
+      })
+    );
+  });
+
+  it('prepareProjectFolder sends parent_dir and name and decodes repoPath', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ repo_path: '/tmp/projects/my-app' }));
+
+    const result = await client.prepareProjectFolder('/tmp/projects', 'my-app');
+
+    expect(result).toEqual({ repoPath: '/tmp/projects/my-app' });
+    expect(sentParams(0)).toEqual({ parent_dir: '/tmp/projects', name: 'my-app' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/rpc',
+      expect.objectContaining({
+        body: expect.stringContaining('"method":"projects.prepare_folder"'),
+      })
+    );
+  });
+
+  it('cloneProjectRepo sends repo_url, parent_dir, folder_name and decodes result', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({
+        repo_path: '/tmp/projects/custom-dir',
+        repo_url: 'https://github.com/octo/demo.git',
+      })
+    );
+
+    const cloned = await client.cloneProjectRepo('octo/demo', '/tmp/projects', 'custom-dir');
+
+    expect(cloned).toEqual({
+      repoPath: '/tmp/projects/custom-dir',
+      repoUrl: 'https://github.com/octo/demo.git',
+    });
+    expect(sentParams(0)).toEqual({
+      repo_url: 'octo/demo',
+      parent_dir: '/tmp/projects',
+      folder_name: 'custom-dir',
+    });
+  });
+
+  it('createGithubRepo sends name, description, parent_dir and decodes camelCase fields', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({
+        repo_path: '/tmp/projects/demo',
+        repo_url: 'https://github.com/octo/demo.git',
+        full_name: 'octo/demo',
+        html_url: 'https://github.com/octo/demo',
+      })
+    );
+
+    const created = await client.createGithubRepo('demo', 'A test repo', '/tmp/projects');
+
+    expect(created).toEqual({
+      repoPath: '/tmp/projects/demo',
+      repoUrl: 'https://github.com/octo/demo.git',
+      fullName: 'octo/demo',
+      htmlUrl: 'https://github.com/octo/demo',
+    });
+    expect(sentParams(0)).toEqual({
+      name: 'demo',
+      description: 'A test repo',
+      parent_dir: '/tmp/projects',
+      private_repo: null,
+    });
+  });
+
+  it('createGithubRepo sends private_repo true when private is requested', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({
+        repo_path: '/tmp/projects/demo',
+        repo_url: 'https://github.com/octo/demo.git',
+        full_name: 'octo/demo',
+        html_url: 'https://github.com/octo/demo',
+      })
+    );
+
+    await client.createGithubRepo('demo', undefined, '/tmp/projects', true);
+
+    expect(sentParams(0)).toEqual({
+      name: 'demo',
+      description: null,
+      parent_dir: '/tmp/projects',
+      private_repo: true,
+    });
+  });
+
+  it('createGithubRepo sends private_repo false when public is requested', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({
+        repo_path: '/tmp/projects/demo',
+        repo_url: 'https://github.com/octo/demo.git',
+        full_name: 'octo/demo',
+        html_url: 'https://github.com/octo/demo',
+      })
+    );
+
+    await client.createGithubRepo('demo', undefined, undefined, false);
+
+    expect(sentParams(0)).toEqual({
+      name: 'demo',
+      description: null,
+      parent_dir: null,
+      private_repo: false,
+    });
+  });
+
+  it('repoStatus sends path and decodes snake_case fields', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({ exists: true, is_repo: false, has_head: false })
+    );
+
+    const status = await client.repoStatus({ path: '/tmp/existing' });
+
+    expect(status).toEqual({ exists: true, isRepo: false, hasHead: false });
+    expect(sentParams(0)).toEqual({
+      path: '/tmp/existing',
+      parent_dir: null,
+      name: null,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/rpc',
+      expect.objectContaining({
+        body: expect.stringContaining('"method":"projects.repo_status"'),
+      })
+    );
+  });
+
+  it('repoStatus sends parent_dir and name probes and decodes a repo with head', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({ exists: true, is_repo: true, has_head: true })
+    );
+
+    const status = await client.repoStatus({ parentDir: '/tmp/projects', name: 'my-app' });
+
+    expect(status).toEqual({ exists: true, isRepo: true, hasHead: true });
+    expect(sentParams(0)).toEqual({
+      path: null,
+      parent_dir: '/tmp/projects',
+      name: 'my-app',
+    });
+  });
+
+  it('prepareExistingFolder sends path and decodes repoPath', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ repo_path: '/tmp/existing' }));
+
+    const result = await client.prepareExistingFolder('/tmp/existing');
+
+    expect(result).toEqual({ repoPath: '/tmp/existing' });
+    expect(sentParams(0)).toEqual({ path: '/tmp/existing' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/rpc',
+      expect.objectContaining({
+        body: expect.stringContaining('"method":"projects.prepare_existing_folder"'),
+      })
+    );
+  });
+
+  it('createProject sends repo_url when provided and decodes repoUrl', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({
+        id: 'proj-gh',
+        name: 'Demo',
+        created_at: '2026-11-26T00:00:00Z',
+        updated_at: '2026-11-26T00:00:00Z',
+        repo_path: '/tmp/projects/demo',
+        repo_url: 'https://github.com/octo/demo.git',
+      })
+    );
+
+    const project = await client.createProject(
+      'Demo',
+      'Cloned repo',
+      'en',
+      '/tmp/projects/demo',
+      'https://github.com/octo/demo.git'
+    );
+
+    expect(sentParams(0)).toEqual({
+      name: 'Demo',
+      description: 'Cloned repo',
+      language: 'en',
+      repo_path: '/tmp/projects/demo',
+      repo_url: 'https://github.com/octo/demo.git',
+    });
+    expect(project.repoPath).toBe('/tmp/projects/demo');
+    expect(project.repoUrl).toBe('https://github.com/octo/demo.git');
   });
 });

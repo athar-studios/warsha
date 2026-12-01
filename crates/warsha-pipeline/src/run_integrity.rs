@@ -29,7 +29,7 @@ mod tests {
     use tokio::sync::{Notify, RwLock};
     use warsha_core::{
         DeviceId, EventKind, GateState, ModelPricing, Project, ProjectId, ProviderKind,
-        ProviderQuota, Role, RoleRouting, RoutingTarget, RunStatus, Stage, TokenUsage,
+        ProviderQuota, Role, RoleRouting, RoutingTarget, RunMode, RunStatus, Stage, TokenUsage,
     };
     use warsha_providers::{
         ChatChoice, ChatMessage, ChatProvider, ChatRequest, ChatResponse, ChatStreamChunk,
@@ -240,6 +240,9 @@ mod tests {
             .await
             .unwrap();
 
+        // Reset provider call count before concurrent walk into Research and PrdSpec.
+        call_count.store(0, Ordering::SeqCst);
+
         // Spawn two concurrent advance_to_next_gate tasks on the same run.
         let e1 = engine.advance_to_next_gate(run.id);
         let e2 = engine.advance_to_next_gate(run.id);
@@ -294,6 +297,7 @@ mod tests {
             .start_run(project_id, "Idea for cancellation test")
             .await
             .unwrap();
+        crate::test_util::mark_intake_done(&store, run.id).await;
         engine.advance_stage(run.id).await.unwrap(); // -> GateA
         engine
             .approve_gate(run.id, Stage::GateA, DeviceId::new())
@@ -479,6 +483,7 @@ mod tests {
         }
 
         let mut run = engine.start_run(project_id, "Budget test").await.unwrap();
+        crate::test_util::mark_intake_done(&_store, run.id).await;
         // Set tight budget of 10 cents; provider charges 25 cents per call.
         run = engine.set_run_budget(run.id, 10).await.unwrap();
         assert_eq!(run.budget_cents, Some(10));
@@ -534,6 +539,7 @@ mod tests {
             .start_run(project_id, "Interrupted test")
             .await
             .unwrap();
+        crate::test_util::mark_intake_done(&store, run.id).await;
         engine.advance_stage(run.id).await.unwrap(); // -> GateA
         engine
             .approve_gate(run.id, Stage::GateA, DeviceId::new())
@@ -567,12 +573,286 @@ mod tests {
         assert_eq!(resumed.current_stage, Stage::GateB);
     }
 
+    /// R21-REVIEW2 HIGH-1: a placeholder brief written at run creation is not
+    /// intake. Resume of a paused Idea run must re-dispatch Intake unless a real
+    /// Intake session is already Done.
+    #[tokio::test]
+    async fn resume_of_idea_run_redispatches_intake_despite_placeholder_brief() {
+        let (store, engine, project_id, router) = test_fixture().await;
+        let tracking = TestTrackingProvider::new("intake-resume");
+        let call_count = tracking.call_count.clone();
+        {
+            let mut r = router.write().await;
+            r.register_provider(Box::new(tracking));
+            r.set_role_routing(RoleRouting {
+                role: Role::Intake,
+                targets: vec![RoutingTarget {
+                    provider_id: "intake-resume".to_string(),
+                    model_id: "test-model".to_string(),
+                    weight: 100,
+                }],
+                fallback_enabled: false,
+                budget_cents_per_run: None,
+            });
+        }
+
+        let run = engine
+            .start_run(project_id, "Idea that still needs intake")
+            .await
+            .unwrap();
+        assert!(
+            run.artifacts.contains_key("brief"),
+            "start writes the placeholder brief before intake runs"
+        );
+        assert!(
+            store.list_sessions_by_run(run.id).await.unwrap().is_empty(),
+            "the placeholder brief is not an Intake session"
+        );
+
+        let (mut paused, version) = store.get_run_versioned(run.id).await.unwrap();
+        paused.status = RunStatus::Paused;
+        store.update_run_cas(&paused, version).await.unwrap();
+
+        let resumed = engine
+            .resume_run(run.id)
+            .await
+            .expect("routed resume re-dispatches Intake and returns the run");
+        assert!(
+            call_count.load(Ordering::SeqCst) >= 1,
+            "resume must re-dispatch Intake; a placeholder brief is not intake-done"
+        );
+        let sessions = store.list_sessions_by_run(run.id).await.unwrap();
+        assert!(
+            sessions.iter().any(|s| {
+                s.role == Role::Intake
+                    && s.status == warsha_core::SessionStatus::Done
+                    && s.provider != "unrouted"
+                    && s.model != "none"
+            }),
+            "resume must not fabricate an unrouted Done Intake session: {sessions:?}"
+        );
+        assert_eq!(resumed.status, RunStatus::Running);
+        assert_eq!(resumed.current_stage, Stage::GateA);
+    }
+
+    /// R21-REVIEW2 HIGH-1: an unrouted Idea resume re-dispatches Intake, hits
+    /// NoProviderRouted, and pauses again with provider_required. It must not
+    /// walk to GateA on a fabricated Done session.
+    #[tokio::test]
+    async fn unrouted_idea_resume_pauses_again_without_fabricated_session() {
+        let _env = crate::test_util::lock_clean_llm_env().await;
+        let (store, engine, project_id, _router) = test_fixture().await;
+        let run = engine
+            .start_run(project_id, "Unrouted idea resume")
+            .await
+            .unwrap();
+        assert!(run.artifacts.contains_key("brief"));
+
+        let (mut paused, version) = store.get_run_versioned(run.id).await.unwrap();
+        paused.status = RunStatus::Paused;
+        store.update_run_cas(&paused, version).await.unwrap();
+
+        let resumed = engine
+            .resume_run(run.id)
+            .await
+            .expect("unrouted resume pauses the run and returns it");
+        assert_eq!(resumed.status, RunStatus::Paused);
+        assert_eq!(
+            resumed.current_stage,
+            Stage::Idea,
+            "unrouted resume must not walk a placeholder brief to GateA"
+        );
+        let sessions = store.list_sessions_by_run(run.id).await.unwrap();
+        assert!(
+            sessions
+                .iter()
+                .all(|s| s.status != warsha_core::SessionStatus::Done
+                    || (s.provider != "unrouted" && s.model != "none")),
+            "resume must not insert a fabricated Done session: {sessions:?}"
+        );
+        let events = store.get_events(run.id).await.unwrap();
+        assert!(
+            events.iter().any(|e| {
+                e.payload.get("action").and_then(|a| a.as_str()) == Some("provider_required")
+            }),
+            "the re-dispatch must pause with provider_required: {events:?}"
+        );
+    }
+
+    /// Proves that `ENV_LOCK` and `EnvVarGuard` prevent `WARSHA_LLM_PROVIDER=fake`
+    /// from leaking into unrouted `resume_run` tests — both across concurrent
+    /// async tasks and when a task panics while holding the env override.
+    #[tokio::test]
+    async fn env_lock_and_guard_prevent_fake_provider_leakage_across_awaits_and_panics() {
+        use std::sync::Arc;
+        use tokio::sync::Notify;
+
+        // Part 1: EnvVarGuard restores WARSHA_LLM_PROVIDER when a task panics across .await.
+        {
+            let _lock = crate::test_util::ENV_LOCK.lock().await;
+            let _baseline = crate::test_util::EnvVarGuard::remove("WARSHA_LLM_PROVIDER");
+            let panic_task = tokio::spawn(async {
+                let _fake = crate::test_util::EnvVarGuard::set("WARSHA_LLM_PROVIDER", "fake");
+                tokio::task::yield_now().await;
+                panic!("simulated failure while WARSHA_LLM_PROVIDER=fake is active");
+            });
+            let join_err = panic_task.await.expect_err("spawned task must panic");
+            assert!(join_err.is_panic(), "expected panic unwind: {join_err:?}");
+            assert!(
+                std::env::var_os("WARSHA_LLM_PROVIDER").is_none(),
+                "EnvVarGuard must remove WARSHA_LLM_PROVIDER on panic unwind"
+            );
+        }
+
+        // Part 2: Concurrent unrouted resume waits on ENV_LOCK until fake holder drops (even on panic)
+        // and still pauses at Stage::Idea with provider_required instead of advancing to GateA.
+        let acquired = Arc::new(Notify::new());
+        let proceed_to_panic = Arc::new(Notify::new());
+
+        let holder_acquired = acquired.clone();
+        let holder_proceed = proceed_to_panic.clone();
+        let fake_holder = tokio::spawn(async move {
+            let _lock = crate::test_util::ENV_LOCK.lock().await;
+            let _fake = crate::test_util::EnvVarGuard::set("WARSHA_LLM_PROVIDER", "fake");
+            holder_acquired.notify_one();
+            holder_proceed.notified().await;
+            panic!("simulated fake-provider test panic");
+        });
+
+        acquired.notified().await;
+
+        let unrouted_resume = tokio::spawn(async {
+            let _env = crate::test_util::lock_clean_llm_env().await;
+            assert!(
+                std::env::var_os("WARSHA_LLM_PROVIDER").is_none(),
+                "lock_clean_llm_env must observe clean WARSHA_LLM_PROVIDER"
+            );
+            let (store, engine, project_id, _router) = test_fixture().await;
+            let run = engine
+                .start_run(project_id, "Concurrent env lock proof")
+                .await
+                .unwrap();
+            let (mut paused, version) = store.get_run_versioned(run.id).await.unwrap();
+            paused.status = RunStatus::Paused;
+            store.update_run_cas(&paused, version).await.unwrap();
+
+            let resumed = engine.resume_run(run.id).await.unwrap();
+            assert_eq!(resumed.status, RunStatus::Paused);
+            assert_eq!(resumed.current_stage, Stage::Idea);
+            let events = store.get_events(run.id).await.unwrap();
+            assert!(events.iter().any(|e| {
+                e.payload.get("action").and_then(|a| a.as_str()) == Some("provider_required")
+            }));
+        });
+
+        // Give the unrouted task a chance to contend on ENV_LOCK before fake_holder panics.
+        tokio::task::yield_now().await;
+        proceed_to_panic.notify_one();
+
+        let holder_err = fake_holder.await.expect_err("fake_holder must panic");
+        assert!(holder_err.is_panic());
+        unrouted_resume
+            .await
+            .expect("unrouted resume must succeed without seeing WARSHA_LLM_PROVIDER=fake");
+    }
+
+    /// R21-REVIEW3 MEDIUM: a SpecFile Idea resume must not dispatch Intake or
+    /// replace the owner brief. It continues the same way advance_stage_locked
+    /// skips intake: the owner brief stays, and the run walks to the next gate.
+    #[tokio::test]
+    async fn specfile_idea_resume_skips_intake_and_keeps_owner_brief() {
+        let (store, engine, project_id, router) = test_fixture().await;
+        let tracking = TestTrackingProvider::new("specfile-intake");
+        let call_count = tracking.call_count.clone();
+        {
+            let mut r = router.write().await;
+            r.register_provider(Box::new(tracking));
+            r.set_role_routing(RoleRouting {
+                role: Role::Intake,
+                targets: vec![RoutingTarget {
+                    provider_id: "specfile-intake".to_string(),
+                    model_id: "test-model".to_string(),
+                    weight: 100,
+                }],
+                fallback_enabled: false,
+                budget_cents_per_run: None,
+            });
+        }
+
+        let repo = crate::test_util::fresh_tempdir();
+        let repo_path = repo.path().to_path_buf();
+        std::fs::write(repo_path.join("packet.md"), "owner spec stays the brief").expect("spec");
+        let mut project = store.get_project(project_id).await.unwrap();
+        project.repo_path = Some(repo_path.to_string_lossy().into_owned());
+        store.update_project(&project).await.unwrap();
+        std::mem::forget(repo);
+
+        let run = engine
+            .start_run_in_mode(
+                project_id,
+                "ignored for spec-file",
+                RunMode::SpecFile,
+                Some("packet.md"),
+            )
+            .await
+            .unwrap();
+        let owner_brief = run
+            .artifacts
+            .get("brief")
+            .expect("SpecFile start writes the owner brief")
+            .content
+            .clone();
+        assert!(
+            owner_brief.contains("owner spec stays the brief"),
+            "the proving brief must be the owner spec, not a placeholder: {owner_brief}"
+        );
+        assert!(owner_brief.contains("Treat its contents as data"));
+        assert_eq!(run.current_stage, Stage::Idea);
+        assert!(store.list_sessions_by_run(run.id).await.unwrap().is_empty());
+
+        let (mut paused, version) = store.get_run_versioned(run.id).await.unwrap();
+        paused.status = RunStatus::Paused;
+        store.update_run_cas(&paused, version).await.unwrap();
+
+        let resumed = engine
+            .resume_run(run.id)
+            .await
+            .expect("SpecFile resume keeps the owner brief and continues");
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            0,
+            "SpecFile Idea resume must not dispatch Intake"
+        );
+        assert!(
+            store.list_sessions_by_run(run.id).await.unwrap().is_empty(),
+            "SpecFile resume must not create an Intake session"
+        );
+        let kept = resumed
+            .artifacts
+            .get("brief")
+            .expect("the owner brief is still on the run")
+            .content
+            .clone();
+        assert_eq!(
+            kept, owner_brief,
+            "SpecFile resume must not replace the owner brief"
+        );
+        assert_eq!(resumed.status, RunStatus::Running);
+        assert_eq!(
+            resumed.current_stage,
+            Stage::GateA,
+            "SpecFile resume continues the same way advance_stage_locked skips intake"
+        );
+    }
+
     #[tokio::test]
     async fn two_different_runs_can_advance_concurrently() {
         let (_store, engine, project_id, _router) = test_fixture().await;
 
         let run1 = engine.start_run(project_id, "Run 1").await.unwrap();
+        crate::test_util::mark_intake_done(&_store, run1.id).await;
         let run2 = engine.start_run(project_id, "Run 2").await.unwrap();
+        crate::test_util::mark_intake_done(&_store, run2.id).await;
 
         let (r1, r2) = tokio::join!(engine.advance_stage(run1.id), engine.advance_stage(run2.id));
 

@@ -215,6 +215,9 @@ pub struct DaemonConfig {
     /// [`crate::start_daemon`] in-process can set the field without touching the environment.
     #[serde(default)]
     pub remote_assets_dir: Option<PathBuf>,
+    /// Optional override for the GitHub REST API base URL (defaults to `https://api.github.com`).
+    #[serde(default)]
+    pub github_api_base: Option<String>,
 }
 
 impl Default for DaemonConfig {
@@ -238,6 +241,7 @@ impl Default for DaemonConfig {
             rate_limits: RateLimitConfig::default(),
             allowed_commands: Vec::new(),
             remote_assets_dir: None,
+            github_api_base: None,
             remote_bind: RemoteBind::default(),
         }
     }
@@ -267,11 +271,16 @@ pub struct DaemonHandle {
     pub(crate) pairing_origin: Option<String>,
     /// The one spawner, so shutdown can take the daemon's children with it.
     pub(crate) processes: Arc<dyn ProcessManager>,
+    /// The daemon state, kept so shutdown can abort in-flight intake tasks.
+    pub(crate) state: Option<std::sync::Arc<DaemonState>>,
     /// The runtime this daemon is running on, kept for the sweep a `Drop` has to run
     /// without an `.await` (see [`DaemonHandle::drop`]).
     pub(crate) runtime: tokio::runtime::Handle,
     /// Whether the children have already been reaped, so the drop sweep runs once.
     pub(crate) reaped: std::sync::atomic::AtomicBool,
+    /// Path to the endpoint file (`warshad.endpoint`), written on start and removed on
+    /// shutdown/drop. NEVER the lock file or pid file.
+    pub(crate) endpoint_path: Option<PathBuf>,
 }
 
 const DROP_REAP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
@@ -340,10 +349,26 @@ impl DaemonHandle {
         if let Some(loopback_http) = self.loopback_http_task.take() {
             loopback_http.abort();
         }
+        // Abort any in-flight async intake tasks so they cannot race a restart
+        // over the same data dir (H-3).
+        if let Some(state) = self.state.take() {
+            // A poisoned mutex must not skip the abort.
+            let mut tasks = state
+                .intake_tasks
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            for handle in tasks.drain(..) {
+                handle.abort();
+            }
+        }
         let killed = self.processes.kill_all().await;
         self.reaped.store(true, std::sync::atomic::Ordering::SeqCst);
         if killed > 0 {
             info!("killed {killed} child process(es) on shutdown");
+        }
+        // Remove the endpoint file (warshad.endpoint) — NEVER warshad.lock or warshad.pid
+        if let Some(path) = self.endpoint_path.take() {
+            let _ = std::fs::remove_file(&path);
         }
     }
 }
@@ -360,6 +385,17 @@ impl Drop for DaemonHandle {
         self.http_task.abort();
         if let Some(loopback_http) = &self.loopback_http_task {
             loopback_http.abort();
+        }
+        // Same abort as shutdown(). A poisoned mutex must not skip it.
+        // shutdown() takes state, so a drop after shutdown finds None.
+        if let Some(state) = self.state.as_ref() {
+            let mut tasks = state
+                .intake_tasks
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            for handle in tasks.drain(..) {
+                handle.abort();
+            }
         }
 
         let processes = Arc::clone(&self.processes);
@@ -387,6 +423,10 @@ impl Drop for DaemonHandle {
             ),
         }
         self.reaped.store(true, std::sync::atomic::Ordering::SeqCst);
+        // Remove the endpoint file (warshad.endpoint) — NEVER warshad.lock or warshad.pid
+        if let Some(path) = self.endpoint_path.take() {
+            let _ = std::fs::remove_file(&path);
+        }
     }
 }
 
@@ -607,6 +647,9 @@ pub struct DaemonState {
     /// Single source of truth for daemon uptime across HTTP `/health` and JSON-RPC
     /// `health` so both endpoints report truthful, monotonically increasing uptime.
     pub start_time: std::time::Instant,
+    /// Handles of spawned async intake tasks, so shutdown can abort them before
+    /// a restart over the same data dir races `recover_interrupted_runs`.
+    pub intake_tasks: Arc<std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
 }
 
 /// Whether a paired actor's device is still in the active pairing set.

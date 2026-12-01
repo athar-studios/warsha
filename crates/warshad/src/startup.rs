@@ -11,6 +11,7 @@ use base64::Engine as _;
 use jsonrpsee::server::ServerBuilder;
 use keyring::Entry;
 use rand::TryRngCore;
+use serde_json::json;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -117,6 +118,63 @@ async fn seed_preferences(
 /// The stored phone pairings, revocation included.
 async fn seed_pairings(settings: &SettingsStore) -> Result<InMemoryPairingStore> {
     Ok(settings.load_pairings().await?)
+}
+
+/// The device registry for this process: the local daemon identity (persisted across
+/// restarts in the `devices` table), plus every paired device the store still has.
+pub(crate) async fn load_device_registry(store: &Store) -> Result<DeviceRegistry> {
+    let stored_devices = match store.load_devices().await {
+        Ok(devs) => devs,
+        Err(e) => {
+            warn!(error = %e, "failed to load devices from store; continuing with fresh registry");
+            Vec::new()
+        }
+    };
+
+    let local_stored = stored_devices
+        .iter()
+        .find(|d| d.name == "Warsha Daemon" && !d.revoked);
+
+    let local_identity = match local_stored {
+        Some(stored) => warsha_remote::DeviceIdentity {
+            device_id: stored.id,
+            static_public: stored.public_key,
+            name: stored.name.clone(),
+            created_at: stored.paired_at,
+            revoked: false,
+            revoked_at: None,
+        },
+        None => {
+            let identity = warsha_remote::DeviceIdentity::generate("Warsha Daemon".to_string())?;
+            let stored = warsha_store::StoredDevice {
+                id: identity.device_id,
+                name: identity.name.clone(),
+                public_key: identity.static_public,
+                paired_at: identity.created_at,
+                revoked: false,
+                revoked_at: None,
+            };
+            if let Err(e) = store.save_device(&stored).await {
+                warn!(error = %e, "failed to persist local daemon identity");
+            }
+            identity
+        }
+    };
+
+    let registry = DeviceRegistry::new(local_identity);
+    for stored in stored_devices {
+        registry
+            .restore_stored(warsha_remote::DeviceIdentity {
+                device_id: stored.id,
+                static_public: stored.public_key,
+                name: stored.name,
+                created_at: stored.paired_at,
+                revoked: stored.revoked,
+                revoked_at: stored.revoked_at,
+            })
+            .await;
+    }
+    Ok(registry)
 }
 
 /// Start the daemon and return a handle for management.
@@ -232,13 +290,17 @@ pub(crate) async fn start_daemon_with_interfaces(
         .register_provider(Box::new(warsha_providers::MockProvider::new(
             MOCK_PROVIDER_ID,
         )));
-    // W5's deterministic fake provider: unrouted pipeline stages already answer
-    // through it inside the pipeline's dispatch, and registering it here makes it
-    // visible to `providers.list` and routable by the owner like any provider.
     providers
         .write()
         .await
-        .register_provider(Box::new(warsha_providers::FakeProvider::new()));
+        .register_provider(Box::new(warsha_providers::MockProvider::new("mock-503")));
+    // NOTE (K3, truth): the FakeProvider insert that used to sit here was a redundant
+    // duplicate. ProviderRouter::new() already pre-registers FakeProvider under "fake"
+    // on EVERY router, production included, and roles.set can still route a role to
+    // "fake". K3 ("no silent fakes") is met by the WARSHA_LLM_PROVIDER env gate in
+    // warsha_pipeline::dispatch_chat plus PipelineError::NoProviderRouted for unrouted
+    // roles, not by the fake being absent from the router (Option B, deferred:
+    // D-RN-CLEAN13-1).
 
     // The providers the owner configured, before anything is served. This is the
     // bridge C2 was missing: `providers.add` stores a row and files a key, and a
@@ -346,7 +408,10 @@ pub(crate) async fn start_daemon_with_interfaces(
     // Initialize GitHub client if token available (bounded timeout so locked keyring does not hang startup)
     let github = match get_github_token().await {
         Some(token) => match GitHubClient::new(&token) {
-            Ok(client) => Some(client),
+            Ok(client) => Some(match config.github_api_base.as_deref() {
+                Some(base) if !base.trim().is_empty() => client.with_api_base(base.trim()),
+                _ => client,
+            }),
             Err(e) => {
                 warn!("failed to initialize GitHub client with stored token: {e}");
                 None
@@ -355,9 +420,9 @@ pub(crate) async fn start_daemon_with_interfaces(
         None => None,
     };
 
-    // Initialize device registry
-    let local_identity = warsha_remote::DeviceIdentity::generate("Warsha Daemon".to_string())?;
-    let devices = Arc::new(DeviceRegistry::new(local_identity));
+    // The local identity is minted here; every phone the owner already paired is
+    // read back from the `devices` table, so a restart still lists them.
+    let devices = Arc::new(load_device_registry(&store).await?);
 
     // The live event bus is the store's: every `append_event` publishes on it, and
     // `/events` subscribes through `state.store`. There is deliberately no second
@@ -499,6 +564,7 @@ pub(crate) async fn start_daemon_with_interfaces(
         pairing_origin: std::sync::OnceLock::new(),
         events,
         start_time: std::time::Instant::now(),
+        intake_tasks: Arc::new(std::sync::Mutex::new(Vec::new())),
     });
 
     // The single writer of the event stream: drain the store's event bus, scrub each
@@ -539,6 +605,34 @@ pub(crate) async fn start_daemon_with_interfaces(
             "recovered {} interrupted run(s) on startup",
             recovered.len()
         );
+    }
+
+    // Stale run watchdog: runs stuck in Running with a Working session older than
+    // dispatch_timeout are periodically swept and transitioned to Failed with stage_failed event.
+    {
+        let watchdog_state = Arc::clone(&state);
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_secs(10));
+            loop {
+                interval.tick().await;
+                match watchdog_state.pipeline.reap_stale_runs().await {
+                    Ok(reaped) => {
+                        for run in reaped {
+                            watchdog_state
+                                .mcp_approvals
+                                .purge_run(&run.id.0.to_string());
+                            watchdog_state
+                                .previews
+                                .stop_run(&run.id.0.to_string())
+                                .await;
+                        }
+                    }
+                    Err(e) => {
+                        warn!("watchdog reap_stale_runs error: {e}");
+                    }
+                }
+            }
+        });
     }
 
     // Start JSON-RPC server (TCP for cross-platform compatibility)
@@ -663,6 +757,34 @@ pub(crate) async fn start_daemon_with_interfaces(
         http_listener.local_addr()?
     );
 
+    // Write warshad.endpoint with the real OS-chosen ports (atomically via temp file + rename)
+    // This is the single source of truth for what ports the daemon actually bound.
+    // NEVER write auth_token to this file.
+    {
+        // Determine the host to advertise in the endpoint file.
+        // Use "127.0.0.1" when bind is loopback, unspecified, or we have a loopback companion.
+        // Otherwise use the bracketed/unbracketed bind address.
+        let host = if bind.is_loopback() || bind.is_unspecified() || loopback_rpc_server.is_some() {
+            "127.0.0.1".to_string()
+        } else if bind.to_string().contains(':') && !bind.to_string().starts_with('[') {
+            format!("[{}]", bind)
+        } else {
+            bind.to_string()
+        };
+        let rpc_url = format!("http://{host}:{actual_rpc_port}");
+        let ws_url = format!("ws://{host}:{actual_http_port}");
+        let endpoint_json = json!({
+            "pid": std::process::id(),
+            "rpc_url": rpc_url,
+            "ws_url": ws_url,
+        });
+        let endpoint_path = config.data_dir.join(crate::lock::ENDPOINT_FILE);
+        let temp_path = endpoint_path.with_extension("tmp");
+        std::fs::write(&temp_path, endpoint_json.to_string())?;
+        std::fs::rename(&temp_path, &endpoint_path)?;
+        info!("wrote endpoint file to {}", endpoint_path.display());
+    }
+
     // A non-loopback bind publishes the daemon past this machine. On Windows the inbound
     // firewall rule for it is not created on the daemon's behalf — raising the firewall is
     // the owner's elevated, deliberate act — so the exact one-command fix is printed here
@@ -741,11 +863,13 @@ pub(crate) async fn start_daemon_with_interfaces(
         // The daemon's own spawner, not a second one: the sweep at shutdown has to
         // see the children the RPCs started.
         processes: state.processes.clone(),
+        state: Some(state.clone()),
         // The runtime the servers are being driven on, kept so a handle that is
         // dropped without `shutdown` can still take its children with it. An `async fn`
         // only ever runs on a runtime, so asking for the current one cannot fail here.
         runtime: tokio::runtime::Handle::current(),
         reaped: std::sync::atomic::AtomicBool::new(false),
+        endpoint_path: Some(config.data_dir.join(crate::lock::ENDPOINT_FILE)),
     })
 }
 

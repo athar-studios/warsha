@@ -621,6 +621,64 @@ fn fresh_tempdir() -> TempDir {
     TempDir::new().expect("tempdir for the daemon data dir")
 }
 
+/// Poll `runs.get` until the run reaches `target`, or fail after 10s.
+///
+/// `runs.start` returns at Idea and intake advances asynchronously (M-1), so a
+/// test that needs GateA waits here rather than asserting it on the start reply.
+async fn wait_for_stage(
+    rpc: &WarshaRpc,
+    ext: &warshad::RpcExtensions,
+    run_id: warsha_core::RunId,
+    target: Stage,
+) -> warsha_core::Run {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let run = rpc
+            .get_run(ext, run_id)
+            .await
+            .expect("runs.get succeeds while waiting for intake");
+        if run.current_stage == target {
+            return run;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "run stayed at {:?} instead of reaching {target:?}",
+            run.current_stage
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+/// Poll `runs.events` until at least `min` events are persisted, or fail after 5s.
+///
+/// `wait_for_stage` returns as soon as the run row flips to `GateA` while the
+/// trailing `StageStarted` event is persisted immediately afterward in the same
+/// advance, so an immediate `runs.events` read can still observe the stage flip
+/// before the third event lands.
+async fn wait_for_min_events(
+    rpc: &WarshaRpc,
+    ext: &warshad::RpcExtensions,
+    run_id: warsha_core::RunId,
+    min: usize,
+) -> Vec<Event> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let events = rpc
+            .get_events(ext, run_id)
+            .await
+            .expect("the run's events are readable");
+        if events.len() >= min {
+            return events;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "events stayed at {} instead of reaching {min}: {events:?}",
+            events.len()
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 #[tokio::test]
 async fn e2e_real_arabic_request_clinic_flow() {
     let _env_guard = ENV_LOCK.lock().await;
@@ -652,6 +710,8 @@ async fn e2e_real_arabic_request_clinic_flow() {
             "ar".to_string(),
             None,
             None,
+            None,
+            None,
         )
         .await
         .expect("projects.create succeeds");
@@ -659,21 +719,32 @@ async fn e2e_real_arabic_request_clinic_flow() {
     assert_eq!(project.description, ARABIC_REQUEST);
 
     let run = rpc
-        .start_run(&ext, project.id, ARABIC_REQUEST.to_string(), None, None)
+        .start_run(
+            &ext,
+            project.id,
+            ARABIC_REQUEST.to_string(),
+            None,
+            None,
+            None,
+        )
         .await
         .expect("runs.start succeeds");
+    // M-1: runs.start returns immediately at Idea; intake advances to GateA asynchronously.
     assert_eq!(run.current_stage, Stage::Idea);
+    let run = wait_for_stage(&rpc, &ext, run.id, Stage::GateA).await;
     assert_eq!(
         run.artifacts.get("idea").expect("idea is recorded").content,
         ARABIC_REQUEST
     );
+    assert!(
+        run.artifacts.contains_key("brief"),
+        "brief artifact must be present after intake execution"
+    );
 
-    // Initial event is logged
-    let events = rpc
-        .get_events(&ext, run.id)
-        .await
-        .expect("the run's events are readable");
-    assert_eq!(events.len(), 1);
+    // The run's append-only log records stage_started(idea), agent_step(idea),
+    // and stage_started(gate_a); the third can land just after the run row flips.
+    let events = wait_for_min_events(&rpc, &ext, run.id, 3).await;
+    assert_eq!(events.len(), 3, "unexpected events: {events:?}");
     assert_eq!(events[0].kind, EventKind::StageStarted);
     assert_eq!(events[0].stage, Stage::Idea);
 
@@ -730,7 +801,7 @@ async fn e2e_real_arabic_request_clinic_flow() {
 
     // ---- 6. Pipeline stages walk and cost accounting.
     let engine = state.pipeline.clone();
-    let run = engine.advance_stage(run.id).await.expect("Idea -> Gate A");
+    // Run is already at Gate A following intake execution during start_run.
     assert_eq!(run.current_stage, Stage::GateA);
 
     // Owner approves Gate A (brief approval)
@@ -1188,6 +1259,7 @@ async fn daemon_state(data_dir: &Path, provider_mode: RealOrMockProvider) -> Arc
         // sequencer simply starts empty; direct RPC calls read the store, not this.
         events: std::sync::Arc::new(warshad::EventSequencer::new()),
         start_time: std::time::Instant::now(),
+        intake_tasks: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
     })
 }
 

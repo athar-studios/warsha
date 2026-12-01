@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 use thiserror::Error;
 use tokio::sync::broadcast;
-use tracing::info;
+use tracing::{info, warn};
 use ulid::Ulid;
 use uuid::Uuid;
 #[allow(unused_imports)]
@@ -31,15 +31,18 @@ use warsha_core::{
     RunSubtask, RunSubtaskStatus, Session, SessionId, SessionStatus, Stage, TokenUsage,
 };
 
+pub mod provisioning;
 pub mod secretary_chat;
 mod settings;
 
+pub use provisioning::ProvisioningRecord;
 pub use secretary_chat::{SecretaryConversation, SecretarySummary, SecretaryTurn};
 pub use settings::{
     SettingsRepo, StoredBackendKit, StoredCustomModel, StoredHarness, StoredIntegration,
     StoredPairing, StoredPlugin, StoredPreference, StoredProjectSwarmSettings, StoredProvider,
     StoredRunMode, StoredSkill,
 };
+// `StoredDevice` is defined beside `Store::save_device` in this module.
 
 /// Errors raised by the persistence layer.
 #[derive(Debug, Error)]
@@ -203,6 +206,21 @@ impl CostRecord {
     }
 }
 
+/// Test seam: armed before the first CAS in [`Store::recover_interrupted_runs`]
+/// so a concurrent writer can commit between the stale snapshot and the retry.
+/// The seam is keyed by [`RunId`] (sibling tests cannot steal it) and is a two-way
+/// handshake: recovery signals `ready`, then WAITS for `proceed` so the concurrent
+/// write is guaranteed to commit before recovery's CAS (D-RN-CLEAN14-1). A bare
+/// `yield_now` did not guarantee that ordering once the test did real SQLite I/O.
+#[cfg(test)]
+type RecoverSeam = (
+    RunId,
+    tokio::sync::oneshot::Sender<()>,
+    tokio::sync::oneshot::Receiver<()>,
+);
+#[cfg(test)]
+static RECOVER_BEFORE_CAS: std::sync::Mutex<Option<RecoverSeam>> = std::sync::Mutex::new(None);
+
 /// Thin wrapper around a SQLite connection pool.
 ///
 /// The store also owns the live event bus: every [`Store::append_event`] that
@@ -282,6 +300,7 @@ impl Store {
             .map_err(|e| StoreError::Migration(e.to_string()))?;
         let mut transaction = pool.begin().await?;
         repair_settings_expiry(&mut transaction).await?;
+        repair_provider_last_test(&mut transaction).await?;
         transaction.commit().await?;
         Ok(())
     }
@@ -551,6 +570,22 @@ impl Store {
         Ok(())
     }
 
+    /// Update only the status of a run, bumping its version.
+    pub async fn update_run_status(&self, id: RunId, status: RunStatus) -> Result<()> {
+        let outcome = sqlx::query(
+            "UPDATE runs SET status = ?, updated_at = ?, version = version + 1 WHERE id = ?",
+        )
+        .bind(serde_json::to_string(&status)?)
+        .bind(chrono::Utc::now().to_rfc3339())
+        .bind(id.0.to_string())
+        .execute(&self.pool)
+        .await?;
+        if outcome.rows_affected() == 0 {
+            return Err(StoreError::RunNotFound(id));
+        }
+        Ok(())
+    }
+
     /// Update a run using optimistic concurrency compare-and-swap (CAS).
     ///
     /// If the stored version matches `expected_version`, applies the update,
@@ -634,9 +669,79 @@ impl Store {
         for row in rows {
             let mut run = run_from_row(&row)?;
             let version = column_int(&row, "version")?.unsigned_abs();
+            #[cfg(test)]
+            {
+                let tx = {
+                    let mut seam = RECOVER_BEFORE_CAS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    match seam.take() {
+                        Some((id, tx, proceed)) if id == run.id => Some((tx, proceed)),
+                        other => {
+                            *seam = other;
+                            None
+                        }
+                    }
+                };
+                if let Some((tx, proceed)) = tx {
+                    let _ = tx.send(());
+                    let _ = proceed.await;
+                }
+            }
             run.status = RunStatus::Paused;
             run.updated_at = Utc::now();
-            self.update_run_cas(&run, version).await?;
+            // A benign VersionConflict means another writer (a late intake task, or a
+            // concurrent recovery) already moved the row. Retry once with the fresh
+            // version; if it conflicts again, log and continue so daemon start never
+            // fails on a race that left the run in a settled state (H-3).
+            match self.update_run_cas(&run, version).await {
+                Ok(_) => {}
+                Err(StoreError::VersionConflict {
+                    expected, actual, ..
+                }) => {
+                    tracing::warn!(
+                        run_id = %run.id.0,
+                        expected,
+                        actual,
+                        "recover_interrupted_runs hit VersionConflict; retrying once"
+                    );
+                    // Re-read the full row. Writing the stale snapshot would
+                    // clobber a late intake brief or a cancel committed between
+                    // the two CAS attempts. Only re-apply Paused.
+                    let (mut fresh_run, fresh_version) = match self.get_run_versioned(run.id).await
+                    {
+                        Ok(pair) => pair,
+                        Err(e) => {
+                            tracing::warn!(
+                                run_id = %run.id.0,
+                                error = %e,
+                                "could not re-read run after VersionConflict; skipping run"
+                            );
+                            continue;
+                        }
+                    };
+                    if fresh_run.status != RunStatus::Running {
+                        tracing::info!(
+                            run_id = %run.id.0,
+                            status = ?fresh_run.status,
+                            "run is no longer Running after VersionConflict; skipping recover"
+                        );
+                        continue;
+                    }
+                    fresh_run.status = RunStatus::Paused;
+                    fresh_run.updated_at = Utc::now();
+                    if let Err(e) = self.update_run_cas(&fresh_run, fresh_version).await {
+                        tracing::warn!(
+                            run_id = %run.id.0,
+                            error = %e,
+                            "recover_interrupted_runs retry failed; skipping run so daemon start continues"
+                        );
+                        continue;
+                    }
+                    run = fresh_run;
+                }
+                Err(e) => return Err(e),
+            }
 
             let event = Event {
                 id: Ulid::new(),
@@ -707,6 +812,49 @@ impl Store {
         .fetch_all(&self.pool)
         .await?;
         rows.iter().map(event_from_row).collect()
+    }
+
+    // ---------------------------------------------------------- provisioning
+
+    /// Write one agent's provisioning record. Re-provisioning the same agent on
+    /// the same project replaces the previous assignment.
+    pub async fn save_provisioning(&self, record: &ProvisioningRecord) -> Result<()> {
+        let skills = serde_json::to_string(&record.skills)
+            .map_err(|e| StoreError::ParseError("provisioning skills", e.to_string()))?;
+        let tools = serde_json::to_string(&record.tools)
+            .map_err(|e| StoreError::ParseError("provisioning tools", e.to_string()))?;
+        sqlx::query(
+            "INSERT INTO agent_provisioning \
+             (project_id, agent_id, role, skills_json, tools_json, source, audited, created_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT(project_id, agent_id) DO UPDATE SET \
+             role = excluded.role, skills_json = excluded.skills_json, \
+             tools_json = excluded.tools_json, source = excluded.source, \
+             audited = excluded.audited, created_at = excluded.created_at",
+        )
+        .bind(record.project_id.to_string())
+        .bind(&record.agent_id)
+        .bind(&record.role)
+        .bind(skills)
+        .bind(tools)
+        .bind(&record.source)
+        .bind(i64::from(record.audited))
+        .bind(record.created_at.to_rfc3339())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Every provisioning record for a project, ordered by agent id.
+    pub async fn list_provisioning(&self, project_id: Uuid) -> Result<Vec<ProvisioningRecord>> {
+        let rows = sqlx::query(
+            "SELECT project_id, agent_id, role, skills_json, tools_json, source, audited, created_at \
+             FROM agent_provisioning WHERE project_id = ? ORDER BY agent_id ASC",
+        )
+        .bind(project_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(provisioning_from_row).collect()
     }
 
     // ------------------------------------------------------------ secretary_chat
@@ -944,6 +1092,22 @@ impl Store {
     ) -> Result<()> {
         sqlx::query("UPDATE sessions SET status = ? WHERE id = ?")
             .bind(serde_json::to_string(&status)?)
+            .bind(session_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Update a session's actual responder (provider and model).
+    pub async fn update_session_responder(
+        &self,
+        session_id: SessionId,
+        provider: &str,
+        model: &str,
+    ) -> Result<()> {
+        sqlx::query("UPDATE sessions SET provider = ?, model = ? WHERE id = ?")
+            .bind(provider)
+            .bind(model)
             .bind(session_id.to_string())
             .execute(&self.pool)
             .await?;
@@ -1528,6 +1692,62 @@ impl Store {
         Ok((requests, total))
     }
 
+    // ---------------------------------------------------------------- devices
+    //
+    // `devices` is the table migration 001 created for paired-device identity
+    // (id, name, X25519 public key, paired/revoked timestamps). The in-memory
+    // registry is rebuilt from these rows on every start; the pairing *secret*
+    // stays in `pairing_devices` and is never written here.
+
+    /// Insert or replace one paired device's public identity.
+    ///
+    /// Replacing is how a re-pair and a revocation land: the row keeps the
+    /// device id and takes the name, key and revoked flag the caller just sent.
+    /// `last_seen_at` is left untouched — this write records identity, not a
+    /// heartbeat.
+    pub async fn save_device(&self, device: &StoredDevice) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO devices (id, name, public_key, paired_at, revoked, revoked_at) \
+             VALUES (?, ?, ?, ?, ?, ?) \
+             ON CONFLICT(id) DO UPDATE SET \
+             name = excluded.name, public_key = excluded.public_key, \
+             paired_at = excluded.paired_at, revoked = excluded.revoked, \
+             revoked_at = excluded.revoked_at",
+        )
+        .bind(device.id.0.as_bytes().as_slice())
+        .bind(&device.name)
+        .bind(device.public_key.as_slice())
+        .bind(device.paired_at.to_rfc3339())
+        .bind(i64::from(device.revoked))
+        .bind(device.revoked_at.map(|at| at.to_rfc3339()))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Every stored device identity, oldest pairing first.
+    ///
+    /// The local server device is not a row: it is minted at startup and has no
+    /// pairing to survive. What comes back is every device an owner paired.
+    pub async fn load_devices(&self) -> Result<Vec<StoredDevice>> {
+        let rows = sqlx::query(
+            "SELECT id, name, public_key, paired_at, revoked, revoked_at FROM devices \
+             ORDER BY paired_at ASC, id ASC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut devices = Vec::with_capacity(rows.len());
+        for row in &rows {
+            match stored_device_from_row(row) {
+                Ok(device) => devices.push(device),
+                Err(error) => {
+                    warn!(%error, "skipping undecodable devices row");
+                }
+            }
+        }
+        Ok(devices)
+    }
+
     // -------------------------------------------------------------- artifacts
 
     /// Directory holding a project's generated artifacts.
@@ -1607,6 +1827,31 @@ async fn repair_settings_expiry(connection: &mut sqlx::SqliteConnection) -> Resu
     Ok(())
 }
 
+/// Add the per-provider last-test outcome columns to `configured_providers` when absent.
+///
+/// Mirrors [`repair_settings_expiry`]: `006_settings.sql` cannot be modified without invalidating
+/// `_sqlx_migrations` checksums on existing installs, and an `ALTER TABLE` inside a new
+/// migration file would collide if [`SettingsRepository::migrate`] already prepared the table.
+async fn repair_provider_last_test(connection: &mut sqlx::SqliteConnection) -> Result<()> {
+    for (column, col_type) in [
+        ("last_test_ok", "INTEGER"),
+        ("last_test_at", "INTEGER"),
+        ("last_test_error", "TEXT"),
+    ] {
+        let present: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('configured_providers') WHERE name = ?",
+        )
+        .bind(column)
+        .fetch_optional(&mut *connection)
+        .await?;
+        if present.is_none() {
+            let alter = format!("ALTER TABLE configured_providers ADD COLUMN {column} {col_type}");
+            sqlx::query(&alter).execute(&mut *connection).await?;
+        }
+    }
+    Ok(())
+}
+
 // --------------------------------------------------------------- row mapping
 
 fn column_text(row: &sqlx::sqlite::SqliteRow, column: &'static str) -> Result<String> {
@@ -1646,6 +1891,54 @@ fn column_blob(row: &sqlx::sqlite::SqliteRow, field: &'static str) -> Result<Vec
         .map_err(|_| StoreError::UnexpectedType(field))
 }
 
+/// One paired device's public identity, as the `devices` table stores it.
+///
+/// This is the row `devices.list` is rebuilt from after a restart. It carries
+/// no pairing secret: that credential lives in `pairing_devices`, and a device
+/// row that could hold it is a row a backup could leak.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredDevice {
+    /// Stable device id, the same value the pairing record is keyed by.
+    pub id: DeviceId,
+    /// The name the owner paired the device under.
+    pub name: String,
+    /// The device's X25519 public key (32 bytes).
+    pub public_key: [u8; 32],
+    /// When the device was paired.
+    pub paired_at: DateTime<Utc>,
+    /// True once the owner revoked it; a revoked device keeps its row.
+    pub revoked: bool,
+    /// When the device was revoked, if it was.
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
+fn stored_device_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<StoredDevice> {
+    let id_bytes = column_blob(row, "id")?;
+    let id = DeviceId(parse_uuid("devices.id", &id_bytes)?);
+    let public_key_bytes = column_blob(row, "public_key")?;
+    let public_key: [u8; 32] =
+        public_key_bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| StoreError::CorruptId {
+                field: "devices.public_key",
+                value: format!("{} bytes", public_key_bytes.len()),
+            })?;
+    let paired_at = parse_time("devices.paired_at", &column_text(row, "paired_at")?)?;
+    let revoked = column_int(row, "revoked")? != 0;
+    let revoked_at = column_opt_text(row, "revoked_at")?
+        .map(|value| parse_time("devices.revoked_at", &value))
+        .transpose()?;
+    Ok(StoredDevice {
+        id,
+        name: column_text(row, "name")?,
+        public_key,
+        paired_at,
+        revoked,
+        revoked_at,
+    })
+}
+
 fn parse_ulid(field: &'static str, value: &str) -> Result<ulid::Ulid> {
     ulid::Ulid::from_string(value).map_err(|_| StoreError::CorruptId {
         field,
@@ -1663,6 +1956,31 @@ fn parse_time(field: &'static str, value: &str) -> Result<DateTime<Utc>> {
         },
         |dt| Ok(dt.with_timezone(&Utc)),
     )
+}
+
+fn provisioning_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<ProvisioningRecord> {
+    let project_id =
+        Uuid::parse_str(&column_text(row, "project_id")?).map_err(|e| StoreError::CorruptId {
+            field: "project_id",
+            value: e.to_string(),
+        })?;
+    let skills: Vec<String> = serde_json::from_str(&column_text(row, "skills_json")?)
+        .map_err(|e| StoreError::ParseError("skills_json", e.to_string()))?;
+    let tools: Vec<String> = serde_json::from_str(&column_text(row, "tools_json")?)
+        .map_err(|e| StoreError::ParseError("tools_json", e.to_string()))?;
+    let created_at = DateTime::parse_from_rfc3339(&column_text(row, "created_at")?)
+        .map_err(|e| StoreError::ParseError("created_at", e.to_string()))?
+        .with_timezone(&Utc);
+    Ok(ProvisioningRecord {
+        project_id,
+        agent_id: column_text(row, "agent_id")?,
+        role: column_text(row, "role")?,
+        skills,
+        tools,
+        source: column_text(row, "source")?,
+        audited: column_int(row, "audited")? != 0,
+        created_at,
+    })
 }
 
 fn secretary_turn_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<SecretaryTurn> {
@@ -1951,6 +2269,7 @@ fn cost_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<CostRecord> {
 mod tests {
     use super::*;
     use chrono::Utc;
+    use std::sync::Arc;
     use tempfile::TempDir;
 
     /// A fresh temp directory for one test's workspace.
@@ -2064,7 +2383,7 @@ mod tests {
         let versions: Vec<i64> = migrator.iter().map(|m| m.version).collect();
         assert_eq!(
             versions,
-            vec![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+            vec![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
         );
         for migration in migrator.iter() {
             assert!(
@@ -2090,7 +2409,7 @@ mod tests {
                 .expect("the migration ledger is readable");
         assert_eq!(
             applied,
-            vec![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+            vec![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
         );
 
         let tables: Vec<String> = sqlx::query_scalar(
@@ -2126,6 +2445,9 @@ mod tests {
                 api_base: None,
                 enabled: true,
                 created_at: 1_700_000_000,
+                last_test_ok: None,
+                last_test_at: None,
+                last_test_error: None,
             })
             .await
             .expect("the settings write lands");
@@ -2773,6 +3095,74 @@ mod tests {
                 .iter()
                 .any(|e| e.payload["action"] == "run_interrupted"));
         }
+
+        /// R21-REVIEW2 HIGH-2: a VersionConflict retry must re-read the full row
+        /// and pause only that fresh row. A concurrent writer that changed
+        /// artifacts between the first CAS and the retry keeps those artifacts.
+        #[tokio::test]
+        async fn recover_version_conflict_keeps_concurrent_artifacts() {
+            let store = Arc::new(temp_store().await);
+            let project = sample_project();
+            store.create_project(&project).await.unwrap();
+
+            let run = sample_run(project.id);
+            store.create_run(&run).await.unwrap();
+            let stale_brief = "stale brief the recovery snapshot still holds".to_string();
+            let mut seeded = store.get_run(run.id).await.unwrap();
+            seeded.artifacts.insert(
+                "brief".to_string(),
+                Artifact {
+                    name: "brief".to_string(),
+                    content: stale_brief.clone(),
+                    stage: Stage::Idea,
+                    role: Some(Role::Intake),
+                    created_at: Utc::now(),
+                    updated_at: Utc::now(),
+                    version: 1,
+                },
+            );
+            store.update_run(&seeded).await.unwrap();
+
+            let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+            let (proceed_tx, proceed_rx) = tokio::sync::oneshot::channel();
+            *RECOVER_BEFORE_CAS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                Some((run.id, ready_tx, proceed_rx));
+
+            let recovering = {
+                let store = Arc::clone(&store);
+                tokio::spawn(async move { store.recover_interrupted_runs().await })
+            };
+            ready_rx.await.expect("recovery reaches the CAS seam");
+
+            let (mut fresh, version) = store.get_run_versioned(run.id).await.unwrap();
+            let late_brief = "late intake brief the retry must keep".to_string();
+            fresh.artifacts.insert(
+                "brief".to_string(),
+                Artifact {
+                    name: "brief".to_string(),
+                    content: late_brief.clone(),
+                    stage: Stage::Idea,
+                    role: Some(Role::Intake),
+                    created_at: Utc::now(),
+                    updated_at: Utc::now(),
+                    version: 2,
+                },
+            );
+            store.update_run_cas(&fresh, version).await.unwrap();
+            let _ = proceed_tx.send(());
+
+            let recovered = recovering.await.unwrap().unwrap();
+            assert_eq!(recovered.len(), 1);
+            let kept = store.get_run(run.id).await.unwrap();
+            assert_eq!(kept.status, RunStatus::Paused);
+            assert_eq!(
+                kept.artifacts.get("brief").map(|a| a.content.as_str()),
+                Some(late_brief.as_str()),
+                "the retry must not write the stale snapshot back over the concurrent brief"
+            );
+        }
     }
 
     /// K6: upsert overwrites, the CHECK rejects an unknown permission, and all
@@ -2937,5 +3327,70 @@ mod tests {
             .expect("sessions list");
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, session_id);
+    }
+
+    #[tokio::test]
+    async fn load_devices_skips_undecodable_row() {
+        let store = temp_store().await;
+        let valid = StoredDevice {
+            id: DeviceId::new(),
+            name: "Valid Phone".to_string(),
+            public_key: [42u8; 32],
+            paired_at: Utc::now(),
+            revoked: false,
+            revoked_at: None,
+        };
+        store.save_device(&valid).await.unwrap();
+
+        // Insert a corrupt row with a 16-byte public key instead of 32 bytes
+        let bad_id = DeviceId::new();
+        sqlx::query(
+            "INSERT INTO devices (id, name, public_key, paired_at, revoked, revoked_at) \
+             VALUES (?, ?, ?, ?, 0, NULL)",
+        )
+        .bind(bad_id.0.as_bytes().as_slice())
+        .bind("Corrupted Phone")
+        .bind(&[1u8; 16][..])
+        .bind(Utc::now().to_rfc3339())
+        .execute(store.pool())
+        .await
+        .unwrap();
+
+        let devices = store.load_devices().await.expect("load_devices succeeds");
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].id, valid.id);
+        assert_eq!(devices[0].name, "Valid Phone");
+    }
+
+    #[tokio::test]
+    async fn provisioning_record_round_trips() {
+        let store = temp_store().await;
+        let project_id = Uuid::new_v4();
+        let now = Utc::now();
+        let record = ProvisioningRecord {
+            project_id,
+            agent_id: "reviewer".to_string(),
+            role: "reviewer".to_string(),
+            skills: vec!["requesting-code-review".to_string()],
+            tools: vec!["github-mcp".to_string()],
+            source: "github.com/obra/superpowers".to_string(),
+            audited: true,
+            created_at: now,
+        };
+        store.save_provisioning(&record).await.expect("save");
+        let loaded = store.list_provisioning(project_id).await.expect("list");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].agent_id, record.agent_id);
+        assert_eq!(loaded[0].skills, record.skills);
+        assert_eq!(loaded[0].tools, record.tools);
+        assert_eq!(loaded[0].source, record.source);
+        assert!(loaded[0].audited);
+        // A second write for the same agent replaces the row rather than duplicating it.
+        let mut replaced = record.clone();
+        replaced.tools = vec!["git-mcp".to_string()];
+        store.save_provisioning(&replaced).await.expect("replace");
+        let again = store.list_provisioning(project_id).await.expect("list");
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].tools, vec!["git-mcp".to_string()]);
     }
 }

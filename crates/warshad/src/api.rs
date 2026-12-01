@@ -1,4 +1,5 @@
-//! Wire-contract surface for the daemon: the `WarshaApi` JSON-RPC trait (97 methods)
+#![allow(clippy::too_many_arguments)]
+//! Wire-contract surface for the daemon: the `WarshaApi` JSON-RPC trait (100 methods)
 //! and the 15 DTOs it carries. Split out of `lib.rs` (P-H1 step A1, pure move).
 
 use chrono::Utc;
@@ -13,12 +14,13 @@ use warsha_pipeline::{
     Routine, RunModeConfig, RunWorktree, StoreReview, TodoItem,
 };
 use warsha_providers::{HealthCheck, OneClickProvider};
-use warsha_store::{SecretaryConversation, SecretaryTurn, StoredProvider};
+use warsha_store::{ProvisioningRecord, SecretaryConversation, SecretaryTurn, StoredProvider};
 
 use crate::mcp_approvals::{PermissionAskAccepted, PermissionDecision};
 use crate::{McpApproval, McpApprovalAnswer, McpPermissionRow, McpPermissionsReply, RunStreamSync};
 
 /// JSON-RPC API trait
+#[allow(clippy::too_many_arguments)]
 #[rpc(server)]
 pub trait WarshaApi {
     // Every method on this surface takes `with_extensions` (security re-audit, LOAD-1
@@ -36,6 +38,7 @@ pub trait WarshaApi {
     async fn list_projects(&self) -> RpcResult<Vec<Project>>;
 
     #[method(name = "projects.create", with_extensions)]
+    #[allow(clippy::too_many_arguments)]
     async fn create_project(
         &self,
         name: String,
@@ -43,7 +46,47 @@ pub trait WarshaApi {
         language: String,
         confinement: Option<Confinement>,
         approval_mode: Option<ApprovalMode>,
+        repo_path: Option<String>,
+        repo_url: Option<String>,
     ) -> RpcResult<Project>;
+
+    #[method(name = "projects.github_status", with_extensions)]
+    async fn project_github_status(&self) -> RpcResult<GithubStatus>;
+
+    #[method(name = "projects.prepare_folder", with_extensions)]
+    async fn prepare_project_folder(
+        &self,
+        parent_dir: String,
+        name: String,
+    ) -> RpcResult<PreparedFolder>;
+
+    #[method(name = "projects.prepare_existing_folder", with_extensions)]
+    async fn prepare_existing_folder(&self, path: String) -> RpcResult<PreparedFolder>;
+
+    #[method(name = "projects.repo_status", with_extensions)]
+    async fn project_repo_status(
+        &self,
+        path: Option<String>,
+        parent_dir: Option<String>,
+        name: Option<String>,
+    ) -> RpcResult<RepoStatus>;
+
+    #[method(name = "projects.clone_repo", with_extensions)]
+    async fn clone_project_repo(
+        &self,
+        repo_url: String,
+        parent_dir: Option<String>,
+        folder_name: Option<String>,
+    ) -> RpcResult<ClonedRepo>;
+
+    #[method(name = "projects.create_github_repo", with_extensions)]
+    async fn create_github_repo(
+        &self,
+        name: String,
+        description: Option<String>,
+        parent_dir: Option<String>,
+        private_repo: Option<bool>,
+    ) -> RpcResult<CreatedGithubRepo>;
 
     #[method(name = "permissions.defaults.get", with_extensions)]
     async fn get_default_permissions(&self) -> RpcResult<ProjectPermissions>;
@@ -157,6 +200,14 @@ pub trait WarshaApi {
         language: Option<String>,
     ) -> RpcResult<crate::secretary_chat::ChatTurnReply>;
 
+    /// The provisioning records the Secretary assigned for a project. Developers
+    /// mode reads this; Simple mode does not. Read-only.
+    #[method(name = "secretary.provisioning.list", with_extensions)]
+    async fn secretary_provisioning_list(
+        &self,
+        project_id: ProjectId,
+    ) -> RpcResult<Vec<ProvisioningRecord>>;
+
     #[method(name = "runs.start", with_extensions)]
     async fn start_run(
         &self,
@@ -164,6 +215,7 @@ pub trait WarshaApi {
         idea: String,
         run_mode: Option<String>,
         spec_file_path: Option<String>,
+        budget_cents: Option<u64>,
     ) -> RpcResult<Run>;
 
     #[method(name = "runs.worktree", with_extensions)]
@@ -650,6 +702,24 @@ pub trait WarshaApi {
     #[method(name = "harness.delete", with_extensions)]
     async fn delete_harness(&self, id: String) -> RpcResult<()>;
 
+    // Coding backends and routing (R-NEXT GAP-H1/GAP-H2).
+    #[method(name = "coding_backends.list", with_extensions)]
+    async fn list_coding_backends(&self) -> RpcResult<Vec<CodingBackendSummary>>;
+
+    #[method(name = "coding_backends.test", with_extensions)]
+    async fn test_coding_backend(&self, name: String) -> RpcResult<CodingBackendDiagnostics>;
+
+    #[method(name = "backend_routing.get", with_extensions)]
+    async fn get_backend_routing(&self) -> RpcResult<crate::runtime::BackendRoutingsConfig>;
+
+    #[method(name = "backend_routing.set", with_extensions)]
+    async fn set_backend_routing(
+        &self,
+        default_backend: Option<String>,
+        role_backends: Option<std::collections::HashMap<String, String>>,
+        project_backends: Option<std::collections::HashMap<String, String>>,
+    ) -> RpcResult<crate::runtime::BackendRoutingsConfig>;
+
     // Wave 2 — skills.
     //
     // `skills.list` is the catalog the owner manages: every installed
@@ -864,6 +934,11 @@ pub struct ProviderRecord {
     pub enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_base: Option<String>,
+    pub last_test_ok: Option<bool>,
+    pub last_test_at: Option<u64>,
+    pub last_test_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_stored_key: Option<bool>,
 }
 
 impl From<StoredProvider> for ProviderRecord {
@@ -873,6 +948,10 @@ impl From<StoredProvider> for ProviderRecord {
             kind: provider.kind,
             enabled: provider.enabled,
             api_base: provider.api_base,
+            last_test_ok: provider.last_test_ok,
+            last_test_at: provider.last_test_at,
+            last_test_error: provider.last_test_error,
+            has_stored_key: None,
         }
     }
 }
@@ -895,6 +974,9 @@ pub enum AuthStartResponse {
     Device {
         user_code: String,
         verification_uri: String,
+    },
+    ApiKey {
+        name: String,
     },
 }
 
@@ -1155,4 +1237,68 @@ pub struct AgentState {
     /// routing table that decides whether that call reaches a provider, so a wired
     /// loop with no routing still answers honestly that nothing was reached.
     pub model_wired: bool,
+}
+
+/// Summary of a registered or cataloged coding backend (R-NEXT GAP-H1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CodingBackendSummary {
+    pub name: String,
+    pub display_name: String,
+    pub command: String,
+    pub installed: bool,
+    pub tier: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+/// Diagnostic health status of a coding engine CLI (R-NEXT MISS-3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CodingBackendDiagnostics {
+    pub name: String,
+    pub command: String,
+    pub installed: bool,
+    pub ready: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    pub status: String,
+    pub auth_required: bool,
+}
+
+/// Whether a GitHub token is configured for project creation/cloning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GithubStatus {
+    pub configured: bool,
+    #[serde(default)]
+    pub source: Option<String>,
+}
+
+/// Result of `projects.prepare_folder` (also `projects.prepare_existing_folder`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreparedFolder {
+    pub repo_path: String,
+}
+
+/// Repository state reported by `projects.repo_status` (read-only probe).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoStatus {
+    pub exists: bool,
+    pub is_repo: bool,
+    pub has_head: bool,
+}
+
+/// Result of `projects.clone_repo`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClonedRepo {
+    pub repo_path: String,
+    #[serde(default)]
+    pub repo_url: Option<String>,
+}
+
+/// Result of `projects.create_github_repo`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreatedGithubRepo {
+    pub repo_path: String,
+    pub repo_url: String,
+    pub full_name: String,
+    pub html_url: String,
 }

@@ -38,7 +38,11 @@ use warsha_providers::{
 use warsha_store::Store;
 
 /// The stage roles a full walk executes, in stage order.
-const STAGE_ROLES: [Role; 8] = [
+///
+/// Intake is first: `advance_to_next_gate` executes the Idea stage before any
+/// later role (H-2). A router that omits it panics `NoProviderRouted(Intake)`.
+const STAGE_ROLES: [Role; 9] = [
+    Role::Intake,
     Role::Researcher,
     Role::PM,
     Role::Designer,
@@ -252,7 +256,7 @@ async fn a_zero_config_run_walks_every_gate_to_feedback_completed() {
         .iter()
         .filter(|event| event.kind == EventKind::AgentStep)
         .count();
-    assert_eq!(steps, 8, "one agent step per executed stage: {steps}");
+    assert_eq!(steps, 9, "one agent step per executed stage: {steps}");
 
     // Calling advance_to_next_gate again on the finished run is a no-op that keeps
     // it completed.

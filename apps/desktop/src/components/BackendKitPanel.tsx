@@ -20,7 +20,7 @@
 // Every word comes from `@warsha/i18n` (`backend_kit.*`): the `{ ar, en }` copy table and the
 // `translated === key ? fallback : translated` shim are gone.
 import { t, useDirection, useLocale, type Locale } from '@warsha/i18n';
-import { Button, Chip, Text } from '@warsha/ui';
+import { Button, Chip, radioActivation, Text } from '@warsha/ui';
 import React, { useCallback } from 'react';
 
 /** The backend the project points at (serde `snake_case` of `BackendKind`). */
@@ -274,7 +274,7 @@ export function BackendKitPanel({
                     ? 'var(--warsha-line-signal)'
                     : 'var(--warsha-line-quiet)',
                 }}
-                onClick={() => onKindChange(candidate)}
+                {...radioActivation(() => onKindChange(candidate))}
               >
                 {label}
               </Button>

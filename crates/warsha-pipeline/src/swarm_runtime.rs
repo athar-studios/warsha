@@ -27,6 +27,12 @@ use warsha_store::StoredProjectSwarmSettings;
 /// reported unmerged (never force-merged).
 const MAX_MERGE_ATTEMPTS: u32 = 2;
 
+/// Maximum persisted result diff, including the truncation marker (UTF-8 bytes).
+const MAX_RESULT_DIFF_BYTES: usize = 64 * 1024;
+
+/// Maximum persisted failure text, in characters (before the truncation marker).
+const MAX_ERROR_CHARS: usize = 2000;
+
 /// The outcome of one dispatched subtask.
 #[derive(Debug)]
 pub enum SubtaskOutcome {
@@ -198,20 +204,21 @@ impl<S: SettingsProvider + 'static> PipelineEngine<S> {
             if let Some((id, _)) = handles.first() {
                 let id = *id;
                 let handle = handles.remove(0).1;
-                let outcome = handle.await.unwrap_or_else(|join_err| {
-                    SubtaskOutcome::Failed {
-                        receipt: SubtaskReceipt {
+                let outcome = match handle.await {
+                    Ok(outcome) => outcome,
+                    Err(join_err) => {
+                        persist_subtask_failed(
+                            &self.store,
+                            run.id,
                             id,
-                            title: String::new(),
-                            files: Vec::new(),
-                            status: SubtaskStatus::Failed,
-                            session_id: None,
-                            spent_cents: 0,
-                            budget_accelerated_at: None,
-                        },
+                            &format!("subtask task did not complete: {join_err}"),
+                        )
+                        .await;
+                        SubtaskOutcome::Failed {
+                            receipt: failed_receipt(id),
+                        }
                     }
-                    .with_join_error(join_err)
-                });
+                };
                 scheduler.mark_finished(&id).await;
                 // A16.7: the reservation frees when the agent's session ends;
                 // its recorded spend has already joined the run above.
@@ -341,9 +348,21 @@ impl<S: SettingsProvider + 'static> PipelineEngine<S> {
                                 handles.insert(0, (rid, rh));
                                 break;
                             }
-                            let outcome = rh.await.unwrap_or(SubtaskOutcome::Failed {
-                                receipt: failed_receipt(rid),
-                            });
+                            let outcome = match rh.await {
+                                Ok(outcome) => outcome,
+                                Err(join_err) => {
+                                    persist_subtask_failed(
+                                        &self.store,
+                                        run.id,
+                                        rid,
+                                        &format!("subtask task did not complete: {join_err}"),
+                                    )
+                                    .await;
+                                    SubtaskOutcome::Failed {
+                                        receipt: failed_receipt(rid),
+                                    }
+                                }
+                            };
                             scheduler.mark_finished(&rid).await;
                             if let SubtaskOutcome::RateLimited { receipt } = outcome {
                                 rate_limited.store(true, Ordering::Relaxed);
@@ -427,6 +446,7 @@ impl<S: SettingsProvider + 'static> PipelineEngine<S> {
             cost_known: true,
             tokens: None,
             backend: Some(backend_name.to_string()),
+            session_id: Some(main_session.id),
         })
     }
 
@@ -488,6 +508,7 @@ impl<S: SettingsProvider + 'static> PipelineEngine<S> {
                 Ok(outcome) => outcome,
                 Err(error) => {
                     let _ = rate_limited;
+                    persist_subtask_failed(&store, run_id, subtask.id, &error.to_string()).await;
                     SubtaskOutcome::Failed {
                         receipt: SubtaskReceipt {
                             id: subtask.id,
@@ -499,7 +520,6 @@ impl<S: SettingsProvider + 'static> PipelineEngine<S> {
                             budget_accelerated_at: None,
                         },
                     }
-                    .with_message(&error.to_string())
                 }
             }
         })
@@ -519,14 +539,44 @@ fn failed_receipt(id: Ulid) -> SubtaskReceipt {
     }
 }
 
-impl SubtaskOutcome {
-    fn with_join_error(self, error: tokio::task::JoinError) -> Self {
-        let _ = error;
-        self
+/// Mask secrets in a failure message and bound it for persistence. Masking
+/// runs first so truncation can never split a secret into an unmasked prefix.
+fn bounded_masked_error(message: &str) -> String {
+    let mut masked = crate::guardrails::mask_secrets(message);
+    if let Some((end, _)) = masked.char_indices().nth(MAX_ERROR_CHARS) {
+        masked.truncate(end);
+        masked.push_str(crate::gate_evidence::TRUNCATION_MARKER);
     }
+    masked
+}
 
-    fn with_message(self, _message: &str) -> Self {
-        self
+/// Persist why a subtask failed without producing a `swarm_coding_result`
+/// (the agent errored, or its task did not complete). Best effort: a store
+/// failure here must not mask the original failure.
+async fn persist_subtask_failed(
+    store: &Store,
+    run_id: warsha_core::RunId,
+    subtask_id: Ulid,
+    message: &str,
+) {
+    let event = warsha_core::Event {
+        id: Ulid::new(),
+        run_id,
+        stage: Stage::Code,
+        role: Some(Role::Coder),
+        kind: warsha_core::EventKind::AgentStep,
+        payload: serde_json::json!({
+            "type": "swarm_subtask_failed",
+            "subtask_id": subtask_id.to_string(),
+            "error": bounded_masked_error(message),
+        }),
+        cost_cents: None,
+        tokens: None,
+        created_at: chrono::Utc::now(),
+        device_id: None,
+    };
+    if let Err(error) = store.append_event(&event).await {
+        tracing::warn!("subtask {subtask_id} failure event could not be persisted: {error}");
     }
 }
 
@@ -657,6 +707,68 @@ async fn run_subtask_agent(
     drop(pump);
     drop(sandbox);
 
+    let error_text = match &result {
+        Ok(res) => res.error.clone().unwrap_or_default(),
+        Err(e) => e.to_string(),
+    };
+
+    // Persist returned edits before status/backstop handling, including partial
+    // edits from an unsuccessful result. Await the durable write directly: the
+    // backend's best-effort event pump is not a completion barrier.
+    if let Ok(result) = &result {
+        let (diff, diff_truncated) = match result.diff.as_deref() {
+            Some(diff) => {
+                let mut diff = crate::guardrails::mask_secrets(diff);
+                let truncated = diff.len() > MAX_RESULT_DIFF_BYTES;
+                if truncated {
+                    let mut end =
+                        MAX_RESULT_DIFF_BYTES - crate::gate_evidence::TRUNCATION_MARKER.len();
+                    while !diff.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    diff.truncate(end);
+                    diff.push_str(crate::gate_evidence::TRUNCATION_MARKER);
+                }
+                (Some(diff), truncated)
+            }
+            None => (None, false),
+        };
+        let files_changed: Vec<_> = result
+            .files_changed
+            .iter()
+            .map(|path| crate::guardrails::mask_secrets(path))
+            .collect();
+        let mut payload = serde_json::json!({
+            "type": "swarm_coding_result",
+            "subtask_id": subtask.id.to_string(),
+            "session_id": child_session.id.0.to_string(),
+            "task_id": result.task_id.to_string(),
+            "backend": crate::guardrails::mask_secrets(backend_name),
+            "success": result.success,
+            "files_changed": files_changed,
+            "diff": diff,
+            "diff_truncated": diff_truncated,
+        });
+        if !result.success {
+            payload["error"] = serde_json::Value::String(bounded_masked_error(&error_text));
+        }
+        store
+            .append_event(&warsha_core::Event {
+                id: Ulid::new(),
+                run_id,
+                stage: Stage::Code,
+                role: Some(Role::Coder),
+                kind: warsha_core::EventKind::AgentStep,
+                payload,
+                cost_cents: None,
+                tokens: result.usage.clone(),
+                created_at: chrono::Utc::now(),
+                device_id: None,
+            })
+            .await
+            .map_err(store_err)?;
+    }
+
     if let Some(before) = tree_before {
         let after = dirty_set(&worktree.path).await.map_err(|e| {
             PipelineError::Other(format!(
@@ -680,10 +792,6 @@ async fn run_subtask_agent(
     }
 
     let success = matches!(&result, Ok(res) if res.success);
-    let error_text = match &result {
-        Ok(res) => res.error.clone().unwrap_or_default(),
-        Err(e) => e.to_string(),
-    };
     let usage: Option<TokenUsage> = result.as_ref().ok().and_then(|r| r.usage.clone());
 
     let cost_cents = if success {
@@ -740,6 +848,11 @@ async fn run_subtask_agent(
         });
     }
 
+    // A backend that errored returned no result, so no `swarm_coding_result`
+    // exists: persist the reason on its own event.
+    if result.is_err() {
+        persist_subtask_failed(store, run_id, subtask.id, &error_text).await;
+    }
     let _ = store
         .finish_session(child_session.id, SessionStatus::Failed, chrono::Utc::now())
         .await;

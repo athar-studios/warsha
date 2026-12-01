@@ -79,6 +79,9 @@ impl ProviderError {
     /// authentication failure, a 4xx client rejection (400, 401, 403, 404, 422),
     /// or a budget we have already crossed.
     pub fn is_retryable(&self) -> bool {
+        if self.is_server_downtime() {
+            return true;
+        }
         match self {
             ProviderError::RateLimited(_)
             | ProviderError::QuotaExhausted(_)
@@ -91,6 +94,9 @@ impl ProviderError {
     }
 
     pub fn should_failover(&self) -> bool {
+        if self.is_server_downtime() {
+            return true;
+        }
         matches!(
             self,
             ProviderError::RateLimited(_)
@@ -100,6 +106,33 @@ impl ProviderError {
                 | ProviderError::Http(401 | 403 | 500..=599, _)
                 | ProviderError::Other(_)
         )
+    }
+
+    /// Persistent server-downtime signals: 503 Service Unavailable, 502 Bad Gateway,
+    /// 504 Gateway Timeout, 5xx server errors, or `Other` messages carrying a 5xx
+    /// server-error message.
+    ///
+    /// Distinct from genuine transient signals (429 rate limit, 402 quota, timeout)
+    /// which warrant full retry loops with backoff. Server downtime signals fail over
+    /// immediately after at most 1 fast retry and engage a 60s cooldown (GAP-H3).
+    pub fn is_server_downtime(&self) -> bool {
+        match self {
+            ProviderError::Http(status, _) => matches!(*status, 500..=599),
+            ProviderError::Other(msg) => {
+                let m = msg.to_ascii_lowercase();
+                if m.contains("rate limit") || m.contains("too many requests") {
+                    return false;
+                }
+                m.contains("server error")
+                    || m.contains("service unavailable")
+                    || m.contains("bad gateway")
+                    || m.contains("gateway timeout")
+                    || m.contains("502")
+                    || m.contains("503")
+                    || m.contains("504")
+            }
+            _ => false,
+        }
     }
 }
 
@@ -148,6 +181,14 @@ pub struct ChatResponse {
     pub model: String,
     pub choices: Vec<ChatChoice>,
     pub usage: TokenUsage,
+}
+
+/// Chat completion response carrying the responding provider and model identity.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FallbackChatResponse {
+    pub response: ChatResponse,
+    pub provider_id: String,
+    pub model_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -241,10 +282,30 @@ pub struct MockProvider {
     /// Remaining failures that surface as [`ProviderError::RateLimited`] before
     /// the provider starts succeeding — what lets a test drive the retry loop.
     pub retryable_left: Arc<AtomicU32>,
+    /// Hang indefinitely during chat calls to simulate hung providers.
+    pub hang: bool,
 }
 
 impl MockProvider {
     pub fn new(id: &str) -> Self {
+        let hang = std::env::var("WARSHA_MOCK_HANG")
+            .map(|v| v == "1" || v == "true")
+            .unwrap_or(false);
+        let fail_503 = std::env::var("WARSHA_MOCK_503")
+            .map(|v| {
+                let v = v.trim();
+                v == "1" || v == "true" || v.split(',').any(|s| s.trim() == id)
+            })
+            .unwrap_or(false)
+            || id == "mock-503";
+        let (should_fail, fail_with) = if fail_503 {
+            (
+                true,
+                Some(ProviderError::Http(503, "Service Unavailable".to_string())),
+            )
+        } else {
+            (false, None)
+        };
         Self {
             id: id.to_string(),
             models: vec![ModelInfo {
@@ -258,12 +319,18 @@ impl MockProvider {
                     output_per_million_cents: 200,
                 },
             }],
-            should_fail: false,
-            fail_with: None,
+            should_fail,
+            fail_with,
             call_count: std::sync::atomic::AtomicU32::new(0),
             calls: Arc::new(AtomicU32::new(0)),
             retryable_left: Arc::new(AtomicU32::new(0)),
+            hang,
         }
+    }
+
+    pub fn with_hang(mut self) -> Self {
+        self.hang = true;
+        self
     }
 
     pub fn with_failure(mut self, err: ProviderError) -> Self {
@@ -323,6 +390,9 @@ impl ChatProvider for MockProvider {
         self.call_count
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.calls.fetch_add(1, Ordering::Relaxed);
+        if self.hang {
+            std::future::pending::<()>().await;
+        }
         // A finite run of retryable failures first, then normal behaviour.
         loop {
             let left = self.retryable_left.load(Ordering::Relaxed);
@@ -408,6 +478,10 @@ pub const DEFAULT_BASE_BACKOFF_MS: u64 = 250;
 pub const DEFAULT_MAX_BACKOFF_MS: u64 = 8_000;
 /// Default cap on paid provider calls a router keeps in flight at once.
 pub const DEFAULT_MAX_CONCURRENT_PAID_CALLS: usize = 4;
+/// Default timeout for a stage provider dispatch, in seconds (180s = 3 minutes).
+pub const DEFAULT_STAGE_TIMEOUT_SECS: u64 = 180;
+/// Default timeout for a stage provider dispatch.
+pub const DEFAULT_STAGE_TIMEOUT: Duration = Duration::from_secs(DEFAULT_STAGE_TIMEOUT_SECS);
 
 /// Bounded retry/backoff policy for paid provider calls (H-07).
 ///
@@ -559,6 +633,7 @@ struct RouterCore {
     permits: std::sync::RwLock<Arc<Semaphore>>,
     in_flight: Arc<AtomicUsize>,
     max_concurrent_calls: AtomicUsize,
+    dispatch_timeout: std::sync::RwLock<Duration>,
 }
 
 /// The core printed as counts and a policy, because an adapter is a live client with the
@@ -582,6 +657,14 @@ impl fmt::Debug for RouterCore {
                 &self.max_concurrent_calls.load(Ordering::Acquire),
             )
             .field("in_flight", &self.in_flight.load(Ordering::Acquire))
+            .field(
+                "dispatch_timeout_secs",
+                &self
+                    .dispatch_timeout
+                    .read()
+                    .map(|d| d.as_secs())
+                    .unwrap_or(DEFAULT_STAGE_TIMEOUT_SECS),
+            )
             .finish()
     }
 }
@@ -652,6 +735,7 @@ impl fmt::Debug for ProviderRouter {
                 &self.max_concurrent_paid_calls(),
             )
             .field("paid_calls_in_flight", &self.paid_calls_in_flight())
+            .field("dispatch_timeout_secs", &self.dispatch_timeout().as_secs())
             .field("budgeted_projects", &self.budgeted_projects())
             .finish()
     }
@@ -663,11 +747,16 @@ impl ProviderRouter {
     }
 
     /// Build the router from the environment: the retry policy plus
-    /// `WARSHA_PROVIDER_MAX_CONCURRENT_CALLS` for the paid-call budget.
+    /// `WARSHA_PROVIDER_MAX_CONCURRENT_CALLS` for the paid-call budget,
+    /// and `WARSHA_STAGE_TIMEOUT_SECS` for the stage dispatch timeout.
     pub fn from_env() -> Self {
         let max_concurrent = env_number::<usize>("WARSHA_PROVIDER_MAX_CONCURRENT_CALLS")
             .unwrap_or(DEFAULT_MAX_CONCURRENT_PAID_CALLS);
-        Self::with_capacity_and_policy(max_concurrent, RetryPolicy::from_env())
+        let timeout_secs =
+            env_number::<u64>("WARSHA_STAGE_TIMEOUT_SECS").unwrap_or(DEFAULT_STAGE_TIMEOUT_SECS);
+        let mut router = Self::with_capacity_and_policy(max_concurrent, RetryPolicy::from_env());
+        router.set_dispatch_timeout(Duration::from_secs(timeout_secs));
+        router
     }
 
     fn with_capacity_and_policy(max_concurrent: usize, retry: RetryPolicy) -> Self {
@@ -689,6 +778,11 @@ impl ProviderRouter {
                 permits: std::sync::RwLock::new(Arc::new(Semaphore::new(max_concurrent))),
                 in_flight: Arc::new(AtomicUsize::new(0)),
                 max_concurrent_calls: AtomicUsize::new(max_concurrent),
+                dispatch_timeout: std::sync::RwLock::new(
+                    env_number::<u64>("WARSHA_STAGE_TIMEOUT_SECS")
+                        .map(Duration::from_secs)
+                        .unwrap_or(DEFAULT_STAGE_TIMEOUT),
+                ),
             }),
             ledger: Arc::new(std::sync::Mutex::new(SpendLedger::default())),
             cooldowns: Arc::new(Mutex::new(HashMap::new())),
@@ -718,6 +812,25 @@ impl ProviderRouter {
             .read()
             .unwrap_or_else(PoisonError::into_inner);
         *guard
+    }
+
+    /// Replace the dispatch timeout for stage execution.
+    pub fn set_dispatch_timeout(&mut self, timeout: Duration) {
+        let mut guard = self
+            .core
+            .dispatch_timeout
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        *guard = timeout;
+    }
+
+    /// The current dispatch timeout for stage execution.
+    pub fn dispatch_timeout(&self) -> Duration {
+        *self
+            .core
+            .dispatch_timeout
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Replace the cap on simultaneous paid calls (at least one).
@@ -915,6 +1028,20 @@ impl ProviderRouter {
         cooldowns.remove(provider_id);
     }
 
+    /// Check whether a provider is currently in cooldown.
+    ///
+    /// Expired entries are pruned lazily on inspection.
+    pub fn is_in_cooldown(&self, provider_id: &str) -> bool {
+        let mut cooldowns = self.cooldowns.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(until) = cooldowns.get(provider_id) {
+            if Instant::now() < *until {
+                return true;
+            }
+            cooldowns.remove(provider_id);
+        }
+        false
+    }
+
     /// Get the best provider/model for a role
     pub fn route(&self, role: Role) -> Option<(String, String)> {
         let routings = self
@@ -1023,12 +1150,14 @@ impl ProviderRouter {
     /// records spend is its own lock, taken and released around two integer adds — so a
     /// second paid call shares the concurrency bound with this one and a `providers.*`
     /// or `roles.set` call is not queued behind a backoff sleep (audit N-3).
-    pub async fn chat_with_fallback(
+    /// Route and execute a chat request with failover, returning the response
+    /// along with the actual responding provider and model identifiers.
+    pub async fn chat_with_fallback_detailed(
         &self,
         role: Role,
         project_id: &str,
         mut request: ChatRequest,
-    ) -> Result<ChatResponse> {
+    ) -> Result<FallbackChatResponse> {
         // Everything the walk reads about the router is snapshotted here, under locks that
         // are gone before the first `await`.
         let (targets, fallback_enabled) = self.routing_for(role)?;
@@ -1046,6 +1175,10 @@ impl ProviderRouter {
                 let mut cooldowns = self.cooldowns.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(until) = cooldowns.get(&target.provider_id) {
                     if Instant::now() < *until {
+                        tracing::info!(
+                            provider = %target.provider_id,
+                            "skipping provider in cooldown"
+                        );
                         continue;
                     }
                     cooldowns.remove(&target.provider_id);
@@ -1092,19 +1225,42 @@ impl ProviderRouter {
 
                         let cost = provider.cost_of(&target.model_id, &response.usage)?;
                         self.record_spend(project_id, cost);
-                        return Ok(response);
+                        return Ok(FallbackChatResponse {
+                            response,
+                            provider_id: target.provider_id.clone(),
+                            model_id: target.model_id.clone(),
+                        });
                     }
                     Err(err) => {
                         let retryable = err.is_retryable();
                         let failover = err.should_failover();
+                        let server_downtime = err.is_server_downtime();
                         last_error = Some(err);
 
+                        // GAP-H3: server downtime signals (503/502/504, 5xx) allow at most 1 fast
+                        // retry (zero backoff delay). Genuine transient signals (429/402/timeout)
+                        // use the configured max_retries_per_target and exponential backoff.
+                        let max_target_retries = if server_downtime {
+                            retry.max_retries_per_target.min(1)
+                        } else {
+                            retry.max_retries_per_target
+                        };
+
                         if retryable
-                            && target_retries < retry.max_retries_per_target
+                            && target_retries < max_target_retries
                             && total_attempts < retry.max_total_attempts
                             && !self.budget_exhausted(project_id)
                         {
-                            let delay = backoff_delay_ms(&retry, target_retries, entropy_seed());
+                            let delay = if server_downtime {
+                                tracing::warn!(
+                                    provider = %target.provider_id,
+                                    attempt = target_retries + 1,
+                                    "server downtime (503/5xx) on provider, attempting fast retry"
+                                );
+                                0
+                            } else {
+                                backoff_delay_ms(&retry, target_retries, entropy_seed())
+                            };
                             target_retries = target_retries.saturating_add(1);
                             if delay > 0 {
                                 tokio::time::sleep(Duration::from_millis(delay)).await;
@@ -1112,18 +1268,21 @@ impl ProviderRouter {
                             continue;
                         }
 
-                        // Failover trigger: move to next target
-                        if failover {
-                            // Update cooldown for this provider
-                            {
-                                let mut cooldowns =
-                                    self.cooldowns.lock().unwrap_or_else(|e| e.into_inner());
-                                // Basic cooldown implementation: 60s
-                                cooldowns.insert(
-                                    target.provider_id.clone(),
-                                    Instant::now() + Duration::from_secs(60),
-                                );
-                            }
+                        // Target retries exhausted or non-retryable error.
+                        // Engage 60s cooldown for failover or server downtime on the downed
+                        // provider, regardless of whether fallback_enabled is true for this role.
+                        if failover || server_downtime {
+                            tracing::warn!(
+                                provider = %target.provider_id,
+                                cooldown_secs = 60,
+                                "engaging cooldown for provider after server downtime or failover error"
+                            );
+                            let mut cooldowns =
+                                self.cooldowns.lock().unwrap_or_else(|e| e.into_inner());
+                            cooldowns.insert(
+                                target.provider_id.clone(),
+                                Instant::now() + Duration::from_secs(60),
+                            );
                             break;
                         }
 
@@ -1147,10 +1306,25 @@ impl ProviderRouter {
             if !last_failover {
                 break;
             }
+            tracing::info!(
+                failed_provider = %target.provider_id,
+                "failing over to next routing target"
+            );
         }
 
         Err(last_error
             .unwrap_or_else(|| ProviderError::NotFound("No available provider".to_string())))
+    }
+
+    pub async fn chat_with_fallback(
+        &self,
+        role: Role,
+        project_id: &str,
+        request: ChatRequest,
+    ) -> Result<ChatResponse> {
+        self.chat_with_fallback_detailed(role, project_id, request)
+            .await
+            .map(|f| f.response)
     }
 }
 
@@ -1908,5 +2082,47 @@ mod tests {
         let printed = format!("{handle:?}");
         assert!(printed.contains("ProviderRouter"));
         assert!(!printed.contains("sk-"), "a router Debug printed a key");
+    }
+
+    #[test]
+    fn server_downtime_classification() {
+        assert!(ProviderError::Http(503, "Service Unavailable".into()).is_server_downtime());
+        assert!(ProviderError::Http(502, "Bad Gateway".into()).is_server_downtime());
+        assert!(ProviderError::Http(504, "Gateway Timeout".into()).is_server_downtime());
+        assert!(ProviderError::Http(500, "Internal Server Error".into()).is_server_downtime());
+        assert!(ProviderError::Other("Server error: 503".into()).is_server_downtime());
+        assert!(ProviderError::Other("503 Service Unavailable".into()).is_server_downtime());
+        assert!(ProviderError::Other("Bad Gateway 502".into()).is_server_downtime());
+        assert!(ProviderError::Other("Gateway Timeout 504".into()).is_server_downtime());
+
+        // Genuine transient or non-server errors are NOT server downtime
+        assert!(!ProviderError::RateLimited("too many requests".into()).is_server_downtime());
+        assert!(!ProviderError::QuotaExhausted("quota".into()).is_server_downtime());
+        assert!(!ProviderError::Timeout("deadline passed".into()).is_server_downtime());
+        assert!(!ProviderError::Auth("unauthorized".into()).is_server_downtime());
+        assert!(!ProviderError::Http(429, "Too Many Requests".into()).is_server_downtime());
+        assert!(!ProviderError::Http(401, "Unauthorized".into()).is_server_downtime());
+        assert!(!ProviderError::Http(404, "Not Found".into()).is_server_downtime());
+        assert!(!ProviderError::Other("rate limit exceeded (429)".into()).is_server_downtime());
+    }
+
+    #[test]
+    fn cooldown_status_and_reset() {
+        let router = ProviderRouter::new();
+        assert!(!router.is_in_cooldown("openai"));
+
+        // Put provider in cooldown
+        {
+            let mut cooldowns = router.cooldowns.lock().unwrap();
+            cooldowns.insert(
+                "openai".to_string(),
+                Instant::now() + Duration::from_secs(60),
+            );
+        }
+        assert!(router.is_in_cooldown("openai"));
+
+        // Reset cooldown
+        router.reset_cooldown("openai");
+        assert!(!router.is_in_cooldown("openai"));
     }
 }

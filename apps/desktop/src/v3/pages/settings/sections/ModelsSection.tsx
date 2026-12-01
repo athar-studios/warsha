@@ -1,6 +1,7 @@
 // apps/desktop/src/v3/pages/settings/sections/ModelsSection.tsx
 import {
   ALL_ROLES,
+  canonicalRoleKey,
   type AuthStatus,
   type CustomModelRecord,
   type ModelCatalogDiff,
@@ -125,6 +126,9 @@ export function ModelsSection(): React.ReactElement {
   // Destructive confirmation dialogs
   const [removeProviderTarget, setRemoveProviderTarget] = useState<ProviderConfig | null>(null);
   const [removeModelTarget, setRemoveModelTarget] = useState<CustomModelRecord | null>(null);
+  // DEFECT 2(c): which row opened the dialog in "log in" (edit) mode. The name
+  // field is disabled so the upsert path keeps a stable lookup key.
+  const [loginTarget, setLoginTarget] = useState<ProviderConfig | null>(null);
 
   // Add custom model inline inputs
   const [modelProvider, setModelProvider] = useState('');
@@ -174,8 +178,10 @@ export function ModelsSection(): React.ReactElement {
       const nextDrafts: Partial<Record<Role, string>> = {};
       for (const r of rotList) {
         const primary = r.targets[0];
-        if (primary) {
-          nextDrafts[r.role] = `${primary.provider_id}::${primary.model_id}`;
+        // `roles.list` answers snake_case (`p_m`, `q_a`); the table rows are short ids.
+        const role = canonicalRoleKey(r.role);
+        if (primary && role) {
+          nextDrafts[role] = `${primary.provider_id}::${primary.model_id}`;
         }
       }
       setRoleDrafts(nextDrafts);
@@ -195,6 +201,7 @@ export function ModelsSection(): React.ReactElement {
 
   const closeAddDialog = (): void => {
     setAddOpen(false);
+    setLoginTarget(null);
     setFormName('');
     setFormKind('openai');
     setFormKey('');
@@ -206,6 +213,27 @@ export function ModelsSection(): React.ReactElement {
     setDialogModelsError(null);
     setDialogSelectedModel('');
     setDialogManualModel('');
+  };
+
+  /**
+   * DEFECT 2(c): open the Add Provider dialog prefilled as an edit of the
+   * row: name + kind + api_base carried over, key cleared so the owner types
+   * a fresh one. Save reuses the same `providers.add` upsert as a new row.
+   */
+  const openLoginDialog = (provider: ProviderConfig): void => {
+    setLoginTarget(provider);
+    setFormName(provider.name);
+    setFormKind(provider.kind);
+    setFormKey('');
+    setFormApiBase(provider.api_base ?? '');
+    setFormError(null);
+    setSavePending(false);
+    setDialogDiscoveredModels([]);
+    setDialogDiscoveredFetched(false);
+    setDialogModelsError(null);
+    setDialogSelectedModel('');
+    setDialogManualModel('');
+    setAddOpen(true);
   };
 
   const addProviderAction = useAction('settings.provider.add.save', async () => {
@@ -368,7 +396,7 @@ export function ModelsSection(): React.ReactElement {
     if (sepIdx <= 0) return;
     const providerId = chosen.slice(0, sepIdx);
     const modelId = chosen.slice(sepIdx + 2);
-    const existing = roleRoutings.find((r) => r.role === role);
+    const existing = roleRoutings.find((r) => canonicalRoleKey(r.role) === role);
     await client.setRoleConfig({
       role,
       targets: [{ provider_id: providerId, model_id: modelId, weight: 100 }],
@@ -495,6 +523,17 @@ export function ModelsSection(): React.ReactElement {
               const testState = testResults[p.name];
               const catalog = fetchedModels[p.name];
               const authStatus = authStatuses[p.name];
+              const isCustomOrEndpoint = p.kind === 'custom' || Boolean(p.api_base);
+              const rawKind = authStatus?.kind as string | undefined;
+              const hasMeaningfulAuth = Boolean(
+                rawKind &&
+                  rawKind !== 'none' &&
+                  rawKind !== 'unknown' &&
+                  t(`settings.providers.auth.${rawKind}`) !==
+                    `settings.providers.auth.${rawKind}`
+              );
+              const showAuthBadge =
+                Boolean(authStatus) && (!isCustomOrEndpoint || hasMeaningfulAuth);
               return (
                 <div
                   key={p.name}
@@ -520,12 +559,10 @@ export function ModelsSection(): React.ReactElement {
                         {catalog && (
                           <span>{t('settings.providers.models_fetched', { count: catalog.length })}</span>
                         )}
-                        {authStatus && (
+                        {showAuthBadge && (
                           <span>
-                            {authStatus.kind &&
-                            t(`settings.providers.auth.${authStatus.kind}`) !==
-                              `settings.providers.auth.${authStatus.kind}`
-                              ? t(`settings.providers.auth.${authStatus.kind}`)
+                            {hasMeaningfulAuth && rawKind
+                              ? t(`settings.providers.auth.${rawKind}`)
                               : t('settings.providers.auth.unknown')}
                           </span>
                         )}
@@ -553,7 +590,7 @@ export function ModelsSection(): React.ReactElement {
                     )}
                   </div>
                   <div className="v3-settings-row-actions">
-                    {authStatus?.kind === 'authenticated' ? (
+                    {authStatus?.kind === 'authenticated' && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -567,17 +604,25 @@ export function ModelsSection(): React.ReactElement {
                       >
                         {t('settings.providers.disconnect')}
                       </Button>
-                    ) : (
+                    )}
+                    {(authStatus?.kind !== 'authenticated' || testState === 'fail') && (
                       <Button
                         size="sm"
                         variant="ghost"
-                        data-action="settings.provider.auth"
+                        data-action="settings.provider.login"
                         onClick={async () => {
                           // Handle auth flow start
                           if (client) {
                             const start = await client.providerAuthStart(p.name);
                             if (start.kind === 'pkce') {
+                              if (start.url) {
                                 window.open(start.url);
+                              }
+                            } else if (start.kind === 'api_key') {
+                              // DEFECT 2(c): real rows are `api_key` — open the Add
+                              // Provider dialog prefilled as an edit so the owner
+                              // re-enters the key via the existing upsert path.
+                              openLoginDialog(p);
                             }
                           }
                         }}
@@ -894,13 +939,17 @@ export function ModelsSection(): React.ReactElement {
         </div>
       </Card>
 
-      {/* Add Provider Dialog */}
+      {/* Add Provider Dialog — doubles as Log in dialog in login mode (DEFECT 2c). */}
       <Dialog
         open={addOpen}
         onClose={closeAddDialog}
-        title={t('settings.providers.form.title')}
+        title={
+          loginTarget
+            ? t('settings.providers.login_title', { name: loginTarget.name })
+            : t('settings.providers.form.title')
+        }
         className="v3-provider-dialog"
-        data-testid="add-provider-dialog"
+        data-testid={loginTarget ? 'provider-login-dialog' : 'add-provider-dialog'}
       >
         <div
           style={{
@@ -927,6 +976,7 @@ export function ModelsSection(): React.ReactElement {
             }}
             dir="ltr"
             data-testid="provider-form-name"
+            disabled={loginTarget !== null}
           />
           <Select
             label={t('settings.providers.form.kind')}

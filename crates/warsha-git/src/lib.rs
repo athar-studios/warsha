@@ -297,6 +297,9 @@ pub struct Repository {
     /// Browser URL of the repository.
     #[serde(default)]
     pub html_url: String,
+    /// HTTPS clone URL of the repository.
+    #[serde(default)]
+    pub clone_url: String,
     /// Default branch name.
     #[serde(default)]
     pub default_branch: Option<String>,
@@ -402,10 +405,15 @@ struct MergeOutcome {
 }
 
 /// Body of a `POST /user/repos` request.
+///
+/// `private` is always serialized: the caller must make an explicit
+/// visibility choice — GitHub defaults an absent field to `false`
+/// (public), which must never happen by accident.
 #[derive(Debug, Serialize)]
 struct CreateRepoBody<'a> {
     name: &'a str,
     description: &'a str,
+    private: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     template_owner: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -438,6 +446,7 @@ struct MergeBody {
 }
 
 /// Minimal GitHub REST client covering the operations Warsha needs.
+#[derive(Clone)]
 pub struct GitHubClient {
     client: reqwest::Client,
     token: String,
@@ -467,20 +476,28 @@ impl GitHubClient {
         self
     }
 
+    /// Return the bearer token held by this client (for transient git HTTPS auth).
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
     /// Create a repository owned by the authenticated account.
     ///
     /// `template` is an `owner/repo` reference; when it is given the repository
-    /// is generated from that template.
+    /// is generated from that template. `private` chooses visibility explicitly:
+    /// callers must pass `true` unless the owner asked for a public repository.
     pub async fn create_repo(
         &self,
         name: &str,
         description: &str,
         template: Option<&str>,
+        private: bool,
     ) -> Result<Repository> {
         let (template_owner, template_repo) = split_template(template);
         let payload = CreateRepoBody {
             name,
             description,
+            private,
             template_owner,
             template_repo,
         };
@@ -1293,5 +1310,18 @@ mod tests {
         assert_eq!(MergeMethod::Rebase.as_str(), "rebase");
         assert_eq!(MergeMethod::default(), MergeMethod::Merge);
         assert_eq!(MergeMethod::Squash.to_string(), "squash");
+    }
+
+    #[test]
+    fn repository_deserializes_clone_url_and_defaults_when_absent() {
+        let with_clone: Repository = serde_json::from_str(
+            r#"{"id":1,"name":"demo","full_name":"u/demo","html_url":"https://github.com/u/demo","clone_url":"https://github.com/u/demo.git"}"#,
+        )
+        .expect("deserialize with clone_url");
+        assert_eq!(with_clone.clone_url, "https://github.com/u/demo.git");
+
+        let without_clone: Repository = serde_json::from_str(r#"{"id":2,"name":"demo2"}"#)
+            .expect("deserialize without clone_url");
+        assert_eq!(without_clone.clone_url, "");
     }
 }

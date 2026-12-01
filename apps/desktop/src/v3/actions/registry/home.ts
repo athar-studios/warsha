@@ -61,6 +61,17 @@ export const ACTIONS: readonly ActionDef[] = [
     route: '/onboarding',
   },
   {
+    id: 'home.provider.warning.proceed',
+    labelKey: 'home.provider_warning.proceed',
+    effect: 'state',
+  },
+  {
+    id: 'home.provider.warning.settings',
+    labelKey: 'home.provider_warning.open_settings',
+    effect: 'nav',
+    route: '/settings/models',
+  },
+  {
     id: 'home.retry',
     labelKey: 'home.retry',
     effect: 'rpc',
@@ -91,5 +102,21 @@ export const ACTIONS: readonly ActionDef[] = [
     id: 'home.secretary.open',
     labelKey: 'secretary.title',
     effect: 'state',
+  },
+  {
+    id: 'home.new-project.open',
+    labelKey: 'home.new_project_btn',
+    effect: 'state',
+  },
+  {
+    id: 'home.new-project.cancel',
+    labelKey: 'common.cancel',
+    effect: 'state',
+  },
+  {
+    id: 'home.new-project.submit',
+    labelKey: 'home.new_project_submit',
+    effect: 'rpc',
+    rpc: ['projects.create'],
   },
 ];

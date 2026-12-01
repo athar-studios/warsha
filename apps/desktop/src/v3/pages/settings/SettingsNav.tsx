@@ -17,6 +17,7 @@ import {
   IconSparkle,
   IconTerminal,
   IconWallet,
+  radioActivation,
   TextField,
 } from '@warsha/ui/v3';
 import React from 'react';
@@ -67,6 +68,10 @@ function getSectionIcon(id: SettingsSectionId): React.ReactNode {
       return <IconAlert size={18} />;
     case 'backend':
       return <IconCode size={18} />;
+    case 'coding-engines':
+      return <IconTerminal size={18} />;
+    default:
+      return <IconSettings size={18} />;
   }
 }
 
@@ -114,14 +119,19 @@ export function SettingsNav({
     visibleAdvanced = SETTINGS_SECTIONS.filter((s) => s.isAdvanced);
   }
 
-  const showAdvanced = isSearching || (layer === 'developers' && (mode !== 'simple' || advancedExpanded));
-  
+  const showAdvanced =
+    isSearching || (layer === 'developers' && (mode !== 'simple' || advancedExpanded));
+
   return (
-    <nav
-      className="v3-settings-nav"
-      aria-label={t('settings.nav.label')}
-    >
-      <div style={{ padding: 'var(--w-space-2)', display: 'flex', flexDirection: 'column', gap: 'var(--w-space-2)' }}>
+    <nav className="v3-settings-nav" aria-label={t('settings.nav.label')}>
+      <div
+        style={{
+          padding: 'var(--w-space-2)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--w-space-2)',
+        }}
+      >
         <TextField
           label={t('settings.search.label')}
           placeholder={t('settings.search.placeholder')}
@@ -143,7 +153,7 @@ export function SettingsNav({
               aria-checked={layer === 'quick'}
               data-action="settings.layer.quick"
               className="v3-settings-segmented-item"
-              onClick={() => onLayerChange('quick')}
+              {...radioActivation(() => onLayerChange('quick'))}
               style={{ flex: 1 }}
             >
               {t('settings.layer.quick')}
@@ -154,7 +164,7 @@ export function SettingsNav({
               aria-checked={layer === 'developers'}
               data-action="settings.layer.advanced"
               className="v3-settings-segmented-item"
-              onClick={() => onLayerChange('developers')}
+              {...radioActivation(() => onLayerChange('developers'))}
               style={{ flex: 1 }}
             >
               {t('settings.layer.advanced')}
@@ -164,7 +174,13 @@ export function SettingsNav({
       </div>
 
       {isSearching && visiblePrimary.length === 0 && visibleAdvanced.length === 0 && (
-        <div style={{ padding: 'var(--w-space-4)', color: 'var(--w-text-muted)', fontSize: 'var(--w-font-size-sm)' }}>
+        <div
+          style={{
+            padding: 'var(--w-space-4)',
+            color: 'var(--w-text-muted)',
+            fontSize: 'var(--w-font-size-sm)',
+          }}
+        >
           {t('settings.search.empty')}
         </div>
       )}
@@ -215,9 +231,7 @@ export function SettingsNav({
             onClick={onToggleAdvanced}
             style={{ width: '100%', justifyContent: 'flex-start' }}
           >
-            {showAdvanced
-              ? t('settings.nav.advanced_hide')
-              : t('settings.nav.advanced_show')}
+            {showAdvanced ? t('settings.nav.advanced_hide') : t('settings.nav.advanced_show')}
           </Button>
         </div>
       )}
@@ -231,9 +245,7 @@ export function SettingsNav({
           }}
         >
           {!isSearching && (
-            <div className="v3-settings-nav-group-title">
-              {t('settings.nav.advanced_group')}
-            </div>
+            <div className="v3-settings-nav-group-title">{t('settings.nav.advanced_group')}</div>
           )}
           <ul className="v3-settings-nav-list">
             {visibleAdvanced.map((sec) => {

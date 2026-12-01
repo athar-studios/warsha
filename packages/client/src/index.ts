@@ -15,7 +15,8 @@ export interface AuthStatus {
 }
 
 export interface AuthStartResponse {
-  kind: 'pkce' | 'device';
+  kind: 'pkce' | 'device' | 'api_key';
+  name?: string;
   url?: string;
   user_code?: string;
   verification_uri?: string;
@@ -25,13 +26,110 @@ export interface AuthCompleteResponse {
   message: string;
 }
 
-function decodeAuthStatus(value: unknown): AuthStatus {
-  // Simple decoder for now
-  return value as AuthStatus;
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function decodeAuthStartResponse(value: unknown): AuthStartResponse {
-  return value as AuthStartResponse;
+export function decodeAuthStatus(value: unknown): AuthStatus {
+  if (value === 'Authenticated') {
+    return { kind: 'authenticated' };
+  }
+  if (value === 'Unauthenticated') {
+    return { kind: 'unauthenticated' };
+  }
+  if (isPlainRecord(value)) {
+    const pending = value['Pending'];
+    if (isPlainRecord(pending)) {
+      const userCode = typeof pending['user_code'] === 'string' ? pending['user_code'] : undefined;
+      const verificationUri =
+        typeof pending['verification_uri'] === 'string' ? pending['verification_uri'] : undefined;
+      return {
+        kind: 'pending',
+        ...(userCode !== undefined ? { user_code: userCode } : {}),
+        ...(verificationUri !== undefined ? { verification_uri: verificationUri } : {}),
+      };
+    }
+
+    const kind = value['kind'];
+    if (kind === 'authenticated') {
+      return { kind: 'authenticated' };
+    }
+    if (kind === 'unauthenticated') {
+      return { kind: 'unauthenticated' };
+    }
+    if (kind === 'pending') {
+      const userCode = typeof value['user_code'] === 'string' ? value['user_code'] : undefined;
+      const verificationUri =
+        typeof value['verification_uri'] === 'string' ? value['verification_uri'] : undefined;
+      return {
+        kind: 'pending',
+        ...(userCode !== undefined ? { user_code: userCode } : {}),
+        ...(verificationUri !== undefined ? { verification_uri: verificationUri } : {}),
+      };
+    }
+  }
+  return { kind: 'unauthenticated' };
+}
+
+export function decodeAuthStartResponse(value: unknown): AuthStartResponse {
+  if (isPlainRecord(value)) {
+    const apiKey = value['ApiKey'];
+    if (isPlainRecord(apiKey)) {
+      const name = typeof apiKey['name'] === 'string' ? apiKey['name'] : undefined;
+      return {
+        kind: 'api_key',
+        ...(name !== undefined ? { name } : {}),
+      };
+    }
+
+    const pkce = value['Pkce'];
+    if (isPlainRecord(pkce)) {
+      const url = typeof pkce['url'] === 'string' ? pkce['url'] : undefined;
+      return {
+        kind: 'pkce',
+        ...(url !== undefined ? { url } : {}),
+      };
+    }
+
+    const device = value['Device'];
+    if (isPlainRecord(device)) {
+      const userCode = typeof device['user_code'] === 'string' ? device['user_code'] : undefined;
+      const verificationUri =
+        typeof device['verification_uri'] === 'string' ? device['verification_uri'] : undefined;
+      return {
+        kind: 'device',
+        ...(userCode !== undefined ? { user_code: userCode } : {}),
+        ...(verificationUri !== undefined ? { verification_uri: verificationUri } : {}),
+      };
+    }
+
+    const kind = value['kind'];
+    if (kind === 'api_key') {
+      const name = typeof value['name'] === 'string' ? value['name'] : undefined;
+      return {
+        kind: 'api_key',
+        ...(name !== undefined ? { name } : {}),
+      };
+    }
+    if (kind === 'pkce') {
+      const url = typeof value['url'] === 'string' ? value['url'] : undefined;
+      return {
+        kind: 'pkce',
+        ...(url !== undefined ? { url } : {}),
+      };
+    }
+    if (kind === 'device') {
+      const userCode = typeof value['user_code'] === 'string' ? value['user_code'] : undefined;
+      const verificationUri =
+        typeof value['verification_uri'] === 'string' ? value['verification_uri'] : undefined;
+      return {
+        kind: 'device',
+        ...(userCode !== undefined ? { user_code: userCode } : {}),
+        ...(verificationUri !== undefined ? { verification_uri: verificationUri } : {}),
+      };
+    }
+  }
+  throw new Error('Unexpected providers.auth_start response shape');
 }
 
 function decodeAuthCompleteResponse(value: unknown): AuthCompleteResponse {
@@ -109,6 +207,36 @@ export interface ProjectSummary {
   confinement?: 'read-only' | 'workspace-write' | 'full-access';
   approvalMode?: 'ask-always' | 'ask-for-risky' | 'never-ask';
   permissions?: ProjectPermissions;
+  repoPath?: string;
+  repoUrl?: string;
+}
+
+export interface GithubStatus {
+  configured: boolean;
+  source: string | null;
+}
+
+export interface PreparedFolder {
+  repoPath: string;
+}
+
+export interface ClonedRepo {
+  repoPath: string;
+  repoUrl: string | null;
+}
+
+export interface CreatedGithubRepo {
+  repoPath: string;
+  repoUrl: string;
+  fullName: string;
+  htmlUrl: string;
+}
+
+/** Result of `projects.repo_status`: whether a path exists and is a git repo with history. */
+export interface RepoStatus {
+  exists: boolean;
+  isRepo: boolean;
+  hasHead: boolean;
 }
 
 export interface RunSummary {
@@ -136,7 +264,8 @@ export interface DeviceSummary {
 }
 
 export type SessionId = string & { readonly __brand: unique symbol };
-export type SessionStatus = 'starting' | 'working' | 'waiting_on_owner' | 'idle' | 'done' | 'failed' | 'stopped';
+export type SessionStatus =
+  'starting' | 'working' | 'waiting_on_owner' | 'idle' | 'done' | 'failed' | 'stopped';
 
 export interface Session {
   id: SessionId;
@@ -246,7 +375,12 @@ function decodeProposalAction(source: unknown): ProposalAction {
       case 'gate_approve':
         return { type: 'gate_approve', runId: str('run_id'), stage: str('stage') };
       case 'gate_reject':
-        return { type: 'gate_reject', runId: str('run_id'), stage: str('stage'), reason: optStr('reason') ?? '' };
+        return {
+          type: 'gate_reject',
+          runId: str('run_id'),
+          stage: str('stage'),
+          reason: optStr('reason') ?? '',
+        };
       case 'queue_decide':
         return {
           type: 'queue_decide',
@@ -319,9 +453,8 @@ export function decodeSecretaryThread(source: unknown): SecretaryThread {
   const record = secretaryObject(source, 'thread');
   return {
     id: secretaryString(record, 'id'),
-    projectId: (secretaryOptionalString(record, 'project_id', 'projectId') ?? null) as
-      | ProjectId
-      | null,
+    projectId: (secretaryOptionalString(record, 'project_id', 'projectId') ??
+      null) as ProjectId | null,
     createdAt: secretaryString(record, 'created_at', 'createdAt'),
     updatedAt: secretaryString(record, 'updated_at', 'updatedAt'),
   };
@@ -342,6 +475,45 @@ export function decodeSecretaryTurn(source: unknown): SecretaryTurn {
     content: secretaryString(record, 'content'),
     proposal: decodeProposalJson(field(record, 'proposal_json', 'proposalJson')),
     refsOwnerMessage: secretaryOptionalString(record, 'refs_owner_message', 'refsOwnerMessage'),
+    createdAt: secretaryString(record, 'created_at', 'createdAt'),
+  };
+}
+
+/** What the Secretary assigned one rostered agent. Wire of `ProvisioningRecord`. */
+export interface ProvisioningRecord {
+  projectId: ProjectId;
+  agentId: string;
+  role: string;
+  skills: string[];
+  tools: string[];
+  /** Audited origin. Never a secret. */
+  source: string;
+  audited: boolean;
+  createdAt: string;
+}
+
+function secretaryStringList(record: Record<string, unknown>, name: string): string[] {
+  const value = field(record, name);
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+    throw new Error(`${SECRETARY_ERROR}: "${name}" is not a list of strings`);
+  }
+  return value as string[];
+}
+
+export function decodeProvisioningRecord(source: unknown): ProvisioningRecord {
+  const record = secretaryObject(source, 'provisioning');
+  const audited = field(record, 'audited');
+  if (typeof audited !== 'boolean') {
+    throw new Error(`${SECRETARY_ERROR}: "provisioning" has an invalid "audited"`);
+  }
+  return {
+    projectId: secretaryString(record, 'project_id', 'projectId') as ProjectId,
+    agentId: secretaryString(record, 'agent_id', 'agentId'),
+    role: secretaryString(record, 'role'),
+    skills: secretaryStringList(record, 'skills'),
+    tools: secretaryStringList(record, 'tools'),
+    source: secretaryString(record, 'source'),
+    audited,
     createdAt: secretaryString(record, 'created_at', 'createdAt'),
   };
 }
@@ -403,15 +575,9 @@ export function decodeProjectSummary(source: unknown): ProjectSummary {
   const record = summaryObject(source, 'project');
   const createdAt = summaryString(field(record, 'created_at', 'createdAt')) ?? '';
   const confinement = summaryString(field(record, 'confinement')) as
-    | 'read-only'
-    | 'workspace-write'
-    | 'full-access'
-    | undefined;
+    'read-only' | 'workspace-write' | 'full-access' | undefined;
   const approvalMode = summaryString(field(record, 'approval_mode', 'approvalMode')) as
-    | 'ask-always'
-    | 'ask-for-risky'
-    | 'never-ask'
-    | undefined;
+    'ask-always' | 'ask-for-risky' | 'never-ask' | undefined;
 
   // A daemon without the B1 columns omits `permissions` entirely; an absent or non-object
   // value decodes to the workspace-write x ask-for-risky default (B1's new-project default),
@@ -422,14 +588,17 @@ export function decodeProjectSummary(source: unknown): ProjectSummary {
       ? {}
       : summaryObject(permissionsRaw, 'project permissions');
   const permissions = {
-    confinement: (summaryString(field(permissionsRecord, 'confinement')) ??
-      'workspace-write') as 'read-only' | 'workspace-write' | 'full-access',
+    confinement: (summaryString(field(permissionsRecord, 'confinement')) ?? 'workspace-write') as
+      'read-only' | 'workspace-write' | 'full-access',
     approvalMode: (summaryString(field(permissionsRecord, 'approval_mode', 'approvalMode')) ??
       'ask-for-risky') as 'ask-always' | 'ask-for-risky' | 'never-ask',
     isOverride: !!field(permissionsRecord, 'is_override', 'isOverride'),
   };
 
-  return {
+  const repoPath = summaryString(field(record, 'repo_path', 'repoPath'));
+  const repoUrl = summaryString(field(record, 'repo_url', 'repoUrl'));
+
+  const summary: ProjectSummary = {
     id: summaryId(field(record, 'id'), 'project') as ProjectId,
     name: summaryString(field(record, 'name')) ?? '',
     createdAt,
@@ -437,6 +606,65 @@ export function decodeProjectSummary(source: unknown): ProjectSummary {
     confinement,
     approvalMode,
     permissions,
+    repoPath: repoPath ?? undefined,
+  };
+  if (repoUrl !== undefined) {
+    summary.repoUrl = repoUrl;
+  }
+  return summary;
+}
+
+export function decodeGithubStatus(source: unknown): GithubStatus {
+  const record = summaryObject(source, 'github status');
+  const rawSource = field(record, 'source');
+  return {
+    configured: !!field(record, 'configured'),
+    source: summaryString(rawSource) ?? null,
+  };
+}
+
+export function decodePreparedFolder(source: unknown): PreparedFolder {
+  const record = summaryObject(source, 'prepared folder');
+  const repoPath = summaryString(field(record, 'repo_path', 'repoPath'));
+  if (repoPath === undefined) {
+    throw new Error('Malformed summary: prepared folder has no "repo_path"');
+  }
+  return { repoPath };
+}
+
+export function decodeClonedRepo(source: unknown): ClonedRepo {
+  const record = summaryObject(source, 'cloned repo');
+  const repoPath = summaryString(field(record, 'repo_path', 'repoPath'));
+  if (repoPath === undefined) {
+    throw new Error('Malformed summary: cloned repo has no "repo_path"');
+  }
+  const repoUrl = summaryString(field(record, 'repo_url', 'repoUrl')) ?? null;
+  return { repoPath, repoUrl };
+}
+
+export function decodeCreatedGithubRepo(source: unknown): CreatedGithubRepo {
+  const record = summaryObject(source, 'created github repo');
+  const repoPath = summaryString(field(record, 'repo_path', 'repoPath'));
+  const repoUrl = summaryString(field(record, 'repo_url', 'repoUrl'));
+  const fullName = summaryString(field(record, 'full_name', 'fullName'));
+  const htmlUrl = summaryString(field(record, 'html_url', 'htmlUrl'));
+  if (
+    repoPath === undefined ||
+    repoUrl === undefined ||
+    fullName === undefined ||
+    htmlUrl === undefined
+  ) {
+    throw new Error('Malformed summary: created github repo is missing required fields');
+  }
+  return { repoPath, repoUrl, fullName, htmlUrl };
+}
+
+export function decodeRepoStatus(source: unknown): RepoStatus {
+  const record = summaryObject(source, 'repo status');
+  return {
+    exists: !!field(record, 'exists'),
+    isRepo: !!field(record, 'is_repo', 'isRepo'),
+    hasHead: !!field(record, 'has_head', 'hasHead'),
   };
 }
 
@@ -480,7 +708,9 @@ export function decodeRunSubtask(source: unknown): RunSubtask {
     throw new Error(`${SUBTASK_ERROR}: "subtask" has an invalid "status"`);
   }
   const filesValue = field(record, 'files');
-  const files = Array.isArray(filesValue) ? filesValue.filter((f): f is string => typeof f === 'string') : null;
+  const files = Array.isArray(filesValue)
+    ? filesValue.filter((f): f is string => typeof f === 'string')
+    : null;
   if (files === null) {
     throw new Error(`${SUBTASK_ERROR}: "subtask" has an invalid "files" list`);
   }
@@ -550,7 +780,8 @@ export function decodeRunSummary(source: unknown): RunSummary {
  */
 export function decodeDeviceSummary(source: unknown): DeviceSummary {
   const record = summaryObject(source, 'device');
-  const pairedAt = summaryString(field(record, 'created_at', 'createdAt', 'pairedAt', 'paired_at')) ?? '';
+  const pairedAt =
+    summaryString(field(record, 'created_at', 'createdAt', 'pairedAt', 'paired_at')) ?? '';
   const lastSeen = summaryString(field(record, 'last_seen', 'lastSeen'));
   const rawRevoked = field(record, 'revoked', 'revoked_at');
   return {
@@ -630,6 +861,18 @@ export interface ProviderConfig {
    */
   api_base?: string;
   budgetUsd?: number;
+  /**
+   * Last connection-test outcome for the row (`providers.list`, backend lane
+   * contract): `true` when the stored key last worked, `false` when it last
+   * failed, `null` when never tested. `last_test_error` carries the raw daemon
+   * detail and `last_test_at` the unix timestamp, when known. Absent on older
+   * daemons — the UI treats missing fields as unknown, never as healthy.
+   */
+  last_test_ok?: boolean | null;
+  last_test_at?: number | null;
+  last_test_error?: string | null;
+  /** True when the daemon finds a non-empty key stored for this provider in the OS keychain. */
+  has_stored_key?: boolean | null;
 }
 
 export interface RoutingTargetConfig {
@@ -868,7 +1111,12 @@ export interface WarshaEvent {
    * E4: the event's token usage when the stage carried one (`warsha_core::Event.tokens`,
    * `TokenUsage{input,output,total,cost_cents}`); absent when the row had none.
    */
-  tokens?: { input: number | null; output: number | null; total: number | null; costCents: number | null } | null;
+  tokens?: {
+    input: number | null;
+    output: number | null;
+    total: number | null;
+    costCents: number | null;
+  } | null;
   createdAt: string;
   deviceId: DeviceId | null;
   /**
@@ -1040,17 +1288,53 @@ const ROLE_VALUES: readonly Role[] = [
   'release',
   'marketer',
   'feedback',
+  'secretary',
 ];
 
 /**
  * Every role the pipeline can staff, in the order `roles.list`/`roles.set` name them.
  *
- * Exported because three screens need the same twelve rows: Settings → Models draws one
+ * Exported because three screens need the same thirteen rows: Settings → Models draws one
  * routing row per role, and both custom-endpoint flows (onboarding and Settings → Providers)
  * route the whole team to the model the owner just registered. A second copy of this list in
- * a screen is a role the screen silently stops routing.
+ * a screen is a role the screen silently stops routing. `secretary` is `Role::Secretary` in
+ * `crates/warsha-core` (`rename_all = "snake_case"`), the same variant the daemon routes.
  */
 export const ALL_ROLES: readonly Role[] = ROLE_VALUES;
+
+/**
+ * Stored routing keys that are not the table's short id, keyed with `_` and `-` removed.
+ *
+ * `warsha_core::Role` serialises with `rename_all = "snake_case"`, so `PM` is stored and
+ * answered as `p_m` and `QA` as `q_a`. Older rows also used the long names
+ * `product_manager` / `qa`. The Settings table (and `setRoleConfig`) speak the short ids
+ * `pm` / `qa`, so a saved route only reaches its row when the key is folded first.
+ * Hyphens are treated like underscores (`product-manager` is the same role as `p_m`).
+ * `qa` already equals its table id once separators are stripped, so it needs no alias.
+ */
+const ROLE_KEY_ALIASES: Readonly<Record<string, Role>> = {
+  pm: 'pm',
+  productmanager: 'pm',
+  qa: 'qa',
+};
+
+/**
+ * The table role a stored routing key names, or `null` when it names nothing we staff.
+ *
+ * Underscores and hyphens are stripped before the alias table and the canonical ids are
+ * consulted, so `p_m`, `p-m`, `product_manager` and `pm` all land on the Product Manager
+ * row, and `q_a` / `q-a` / `qa` all land on QA.
+ */
+export function canonicalRoleKey(stored: string): Role | null {
+  const folded = stored.trim().toLowerCase().replace(/[-_]/g, '');
+  if (folded.length === 0) return null;
+  const aliased = ROLE_KEY_ALIASES[folded];
+  if (aliased !== undefined) return aliased;
+  for (const role of ROLE_VALUES) {
+    if (role.replace(/[-_]/g, '') === folded) return role;
+  }
+  return null;
+}
 
 const REDACTED = '[redacted]';
 const EVENT_FRAME_ERROR = 'Malformed event frame';
@@ -1103,7 +1387,7 @@ function isStage(value: unknown): value is Stage {
 }
 
 function isRole(value: unknown): value is Role {
-  return typeof value === 'string' && ROLE_VALUES.some((role) => role === value);
+  return typeof value === 'string' && canonicalRoleKey(value) !== null;
 }
 
 /** A sequence flag off a `SequencedEventFrame`: absent/null is false, wrong types throw. */
@@ -1146,7 +1430,7 @@ export function parseWarshaEvent(frame: string): WarshaEvent {
  * The field-by-field half of the decode, shared by the `/events` frame reader and
  * `runs.events` — the same `warsha_core::Event` arriving over two transports.
  */
-function decodeWarshaEvent(source: Record<string, unknown>): WarshaEvent {
+export function decodeWarshaEvent(source: Record<string, unknown>): WarshaEvent {
   const id = requiredString(field(source, 'id'), 'id');
   const runId = requiredString(field(source, 'run_id', 'runId'), 'run_id');
 
@@ -1161,7 +1445,7 @@ function decodeWarshaEvent(source: Record<string, unknown>): WarshaEvent {
     if (!isRole(roleValue)) {
       throw new Error(`${EVENT_FRAME_ERROR}: unknown "role"`);
     }
-    role = roleValue;
+    role = canonicalRoleKey(roleValue);
   }
 
   const kind = requiredString(field(source, 'kind'), 'kind');
@@ -1186,10 +1470,7 @@ function decodeWarshaEvent(source: Record<string, unknown>): WarshaEvent {
   // Sequence metadata is only on `SequencedEventFrame`s (the `/events` wire and
   // `runs.subscribe`); a bare `Event` row decodes with these left unset.
   const seq = optionalSequence(field(source, 'seq'), 'seq');
-  const gapDetected = optionalBoolean(
-    field(source, 'gap_detected', 'gapDetected'),
-    'gap_detected'
-  );
+  const gapDetected = optionalBoolean(field(source, 'gap_detected', 'gapDetected'), 'gap_detected');
   const droppedCount = optionalSequence(
     field(source, 'dropped_count', 'droppedCount'),
     'dropped_count'
@@ -1244,11 +1525,7 @@ function decodeRunStreamSync(value: unknown): RunStreamSync {
     return v;
   };
   const droppedCount = source['dropped_count'];
-  if (
-    typeof droppedCount !== 'number' ||
-    !Number.isFinite(droppedCount) ||
-    droppedCount < 0
-  ) {
+  if (typeof droppedCount !== 'number' || !Number.isFinite(droppedCount) || droppedCount < 0) {
     throw new Error(`${SUBSCRIBE_SYNC_ERROR}: invalid "dropped_count"`);
   }
   const run = source['run'];
@@ -1346,10 +1623,7 @@ function eventLogLine(value: unknown): string {
  * endpoint the shell resolved — never a guessed port: `/events` is served by the
  * daemon's HTTP listener, which is not the listener RPC answers on.
  */
-function eventEndpoint(
-  url: string,
-  cursor?: { sinceSeq?: number; runId?: RunId }
-): string {
+function eventEndpoint(url: string, cursor?: { sinceSeq?: number; runId?: RunId }): string {
   const socketUrl = url.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
   const trimmed = socketUrl.replace(/\/+$/, '');
   const base = trimmed.endsWith('/events') ? trimmed : `${trimmed}/events`;
@@ -1593,6 +1867,40 @@ export interface HarnessRules {
 }
 
 /**
+ * Summary of a registered or cataloged coding backend (R-NEXT GAP-H1).
+ */
+export interface CodingBackendSummary {
+  name: string;
+  display_name: string;
+  command: string;
+  installed: boolean;
+  tier: string;
+  version?: string | null;
+}
+
+/**
+ * Diagnostic health status of a coding engine CLI (R-NEXT MISS-3).
+ */
+export interface CodingBackendDiagnostics {
+  name: string;
+  command: string;
+  installed: boolean;
+  ready: boolean;
+  version?: string | null;
+  status: string;
+  auth_required: boolean;
+}
+
+/**
+ * Backend routings configuration (R-NEXT GAP-H1).
+ */
+export interface BackendRoutingsConfig {
+  default_backend?: string | null;
+  role_backends: Record<string, string>;
+  project_backends: Record<string, string>;
+}
+
+/**
  * One declarative pipeline harness (`warsha_core::HarnessDefinition`, snake_case
  * on the wire). `preset` is true for the pre-bundled software-factory flows and
  * false for user-authored harnesses; there is no `updated_at` on the Rust struct.
@@ -1772,7 +2080,11 @@ export interface FileContent {
 /** A Wave 2 `Role`; a missing or unknown role reads as the pipeline's first role. */
 function wave2Role(source: Record<string, unknown>, ...names: string[]): Role {
   const value = field(source, ...names);
-  return isRole(value) ? value : 'intake';
+  if (typeof value === 'string') {
+    const canonical = canonicalRoleKey(value);
+    if (canonical) return canonical;
+  }
+  return 'intake';
 }
 
 function decodeHarnessStage(source: unknown): HarnessStage {
@@ -1999,11 +2311,13 @@ export function decodeFileContent(source: unknown): FileContent {
 /** Decodes a `warsha_core::Session` snake_case wire object to `Session`. */
 export function decodeSession(source: unknown): Session {
   const record = wave2Object(source, 'session');
+  const rawRole = wave2String(record, 'role');
+  const role = (canonicalRoleKey(rawRole) ?? rawRole) as Role;
   return {
     id: wave2Id(record, 'id') as SessionId,
     runId: wave2NullableString(record, 'run_id') as RunId | null,
     projectId: wave2Id(record, 'project_id') as ProjectId,
-    role: wave2String(record, 'role') as Role,
+    role,
     backend: wave2String(record, 'backend'),
     provider: wave2String(record, 'provider'),
     model: wave2String(record, 'model'),
@@ -2177,7 +2491,11 @@ export function decodeMcpPermissionsReply(value: unknown, method: string): McpPe
       decodeMcpPermissionRow(row, method)
     ),
     agentRole: wiringString(source['agent_role'], method, 'agent_role'),
-    defaultPermission: decodeMcpPermission(source['default_permission'], method, 'default_permission'),
+    defaultPermission: decodeMcpPermission(
+      source['default_permission'],
+      method,
+      'default_permission'
+    ),
   };
 }
 
@@ -2569,17 +2887,124 @@ export class WarshaClient
     name: string,
     description: string,
     language: string,
-    confinement?: 'read-only' | 'workspace-write' | 'full-access',
-    approvalMode?: 'ask-always' | 'ask-for-risky' | 'never-ask'
+    confinementOrRepoPath?: 'read-only' | 'workspace-write' | 'full-access' | string,
+    approvalModeOrRepoUrl?: 'ask-always' | 'ask-for-risky' | 'never-ask' | string,
+    repoPath?: string,
+    repoUrl?: string
   ): Promise<ProjectSummary> {
+    const isConfinement =
+      confinementOrRepoPath === 'read-only' ||
+      confinementOrRepoPath === 'workspace-write' ||
+      confinementOrRepoPath === 'full-access';
+    const isApprovalMode =
+      approvalModeOrRepoUrl === 'ask-always' ||
+      approvalModeOrRepoUrl === 'ask-for-risky' ||
+      approvalModeOrRepoUrl === 'never-ask';
+    const confinement = isConfinement ? confinementOrRepoPath : undefined;
+    const approvalMode = isApprovalMode ? approvalModeOrRepoUrl : undefined;
+    const resolvedRepoPath = repoPath ?? (!isConfinement ? confinementOrRepoPath : undefined);
+    const resolvedRepoUrl = repoUrl ?? (!isApprovalMode ? approvalModeOrRepoUrl : undefined);
     const row = await this.rpc<unknown>('projects.create', {
       name,
       description,
       language,
       confinement,
       approval_mode: approvalMode,
+      repo_path: resolvedRepoPath ?? null,
+      repo_url: resolvedRepoUrl,
     });
     return decodeProjectSummary(row);
+  }
+
+  async getGithubStatus(): Promise<GithubStatus> {
+    const row = await this.rpc<unknown>('projects.github_status');
+    return decodeGithubStatus(row);
+  }
+
+  async prepareProjectFolder(parentDir: string, name: string): Promise<PreparedFolder> {
+    const row = await this.rpc<unknown>('projects.prepare_folder', {
+      parent_dir: parentDir,
+      name,
+    });
+    return decodePreparedFolder(row);
+  }
+
+  async repoStatus(args: {
+    path?: string;
+    parentDir?: string;
+    name?: string;
+  }): Promise<RepoStatus> {
+    const row = await this.rpc<unknown>('projects.repo_status', {
+      path: args.path ?? null,
+      parent_dir: args.parentDir ?? null,
+      name: args.name ?? null,
+    });
+    return decodeRepoStatus(row);
+  }
+
+  async prepareExistingFolder(path: string): Promise<PreparedFolder> {
+    const row = await this.rpc<unknown>('projects.prepare_existing_folder', { path });
+    return decodePreparedFolder(row);
+  }
+
+  async cloneProjectRepo(
+    repoUrl: string,
+    parentDir?: string,
+    folderName?: string
+  ): Promise<ClonedRepo> {
+    const row = await this.rpc<unknown>('projects.clone_repo', {
+      repo_url: repoUrl,
+      parent_dir: parentDir ?? null,
+      folder_name: folderName ?? null,
+    });
+    return decodeClonedRepo(row);
+  }
+
+  async createGithubRepo(
+    name: string,
+    description?: string,
+    parentDir?: string,
+    privateRepo?: boolean
+  ): Promise<CreatedGithubRepo> {
+    const row = await this.rpc<unknown>('projects.create_github_repo', {
+      name,
+      description: description ?? null,
+      parent_dir: parentDir ?? null,
+      private_repo: privateRepo ?? null,
+    });
+    return decodeCreatedGithubRepo(row);
+  }
+
+  async attachProject(projectId: ProjectId, repoPath: string): Promise<ProjectSummary> {
+    const row = await this.rpc<unknown>('projects.attach', {
+      project_id: projectId,
+      repo_path: repoPath,
+    });
+    return decodeProjectSummary(row);
+  }
+
+  async listCodingBackends(): Promise<CodingBackendSummary[]> {
+    return this.rpc<CodingBackendSummary[]>('coding_backends.list');
+  }
+
+  async testCodingBackend(name: string): Promise<CodingBackendDiagnostics> {
+    return this.rpc<CodingBackendDiagnostics>('coding_backends.test', { name });
+  }
+
+  async getBackendRouting(): Promise<BackendRoutingsConfig> {
+    return this.rpc<BackendRoutingsConfig>('backend_routing.get');
+  }
+
+  async setBackendRouting(params: {
+    default_backend?: string | null;
+    role_backends?: Record<string, string>;
+    project_backends?: Record<string, string>;
+  }): Promise<BackendRoutingsConfig> {
+    return this.rpc<BackendRoutingsConfig>('backend_routing.set', {
+      default_backend: params.default_backend ?? null,
+      role_backends: params.role_backends ?? null,
+      project_backends: params.project_backends ?? null,
+    });
   }
 
   async getProject(id: ProjectId): Promise<ProjectSummary> {
@@ -2625,7 +3050,9 @@ export class WarshaClient
     return summaryList(rows, 'runs.list', decodeRunSummary);
   }
 
-  async getSwarmSettings(projectId: ProjectId): Promise<{ enableSwarm: boolean; maxParallelAgents: number }> {
+  async getSwarmSettings(
+    projectId: ProjectId
+  ): Promise<{ enableSwarm: boolean; maxParallelAgents: number }> {
     const row = await this.rpc<unknown>('swarm.project.get', { project_id: projectId });
     if (typeof row !== 'object' || row === null) {
       throw new Error('Malformed swarm settings: not a JSON object');
@@ -2633,14 +3060,18 @@ export class WarshaClient
     const record = row as Record<string, unknown>;
     return {
       enableSwarm: record['enable_swarm'] === true,
-      maxParallelAgents: nonNegativeInt(field(record, 'max_parallel_agents'), 'swarm.project', 'max_parallel_agents'),
+      maxParallelAgents: nonNegativeInt(
+        field(record, 'max_parallel_agents'),
+        'swarm.project',
+        'max_parallel_agents'
+      ),
     };
   }
 
   async setSwarmSettings(
     projectId: ProjectId,
     enableSwarm: boolean,
-    maxParallelAgents?: number,
+    maxParallelAgents?: number
   ): Promise<{ enableSwarm: boolean; maxParallelAgents: number }> {
     // Literal object (no spread, no variable): the wire parser checks param
     // names on the call-site literal. `undefined` serialises as absent — the
@@ -2656,7 +3087,11 @@ export class WarshaClient
     const record = row as Record<string, unknown>;
     return {
       enableSwarm: record['enable_swarm'] === true,
-      maxParallelAgents: nonNegativeInt(field(record, 'max_parallel_agents'), 'swarm.project', 'max_parallel_agents'),
+      maxParallelAgents: nonNegativeInt(
+        field(record, 'max_parallel_agents'),
+        'swarm.project',
+        'max_parallel_agents'
+      ),
     };
   }
 
@@ -2670,14 +3105,18 @@ export class WarshaClient
     idea: string,
     runMode?: 'agent' | 'plan' | 'spec-file' | 'ask',
     specFilePath?: string,
+    budgetCents?: number
   ): Promise<RunSummary> {
     // D4: the wire keeps the daemon's positional shape — trailing optional
-    // params serialise as absent fields, never as a params object.
+    // params serialise as absent fields, never as a params object. D-R11-BUDGET-1:
+    // a budget is sent only when the caller named one, so an omitted budget stays
+    // the daemon's inherited-or-pending budget and is not replaced by a default.
     const row = await this.rpc<unknown>('runs.start', {
       projectId,
       idea,
       runMode,
       specFilePath,
+      budgetCents,
     });
     return decodeRunSummary(row);
   }
@@ -2800,7 +3239,7 @@ export class WarshaClient
   // not the `Auth` tier the three writes above use, because a paired phone has to be able to
   // read the queue it is being asked to decide.
   async getGates(runId: RunId): Promise<GateSummary[]> {
-    return this.rpc('gates.list', { runId });
+    return this.rpc('gates.list', { run_id: runId });
   }
 
   async approveGate(runId: RunId, stage: Stage): Promise<void> {
@@ -2808,17 +3247,11 @@ export class WarshaClient
   }
 
   async rejectGate(runId: RunId, stage: Stage, reason: string): Promise<void> {
-    await this.rpc<unknown>(
-      'gates.reject',
-      { run_id: runId, stage, reason, device_id: null }
-    );
+    await this.rpc<unknown>('gates.reject', { run_id: runId, stage, reason, device_id: null });
   }
 
   async requestChanges(runId: RunId, stage: Stage, notes: string): Promise<void> {
-    await this.rpc<unknown>(
-      'gates.changes',
-      { run_id: runId, stage, notes, device_id: null }
-    );
+    await this.rpc<unknown>('gates.changes', { run_id: runId, stage, notes, device_id: null });
   }
 
   // Providers.
@@ -2881,7 +3314,7 @@ export class WarshaClient
   // and no per-provider budget exists (DECISIONS.md 2026-11-03). Both client methods were
   // deleted rather than aliased, so no screen can present a number the daemon never kept.
 
-    // ------------------------------------------------------------------
+  // ------------------------------------------------------------------
   // E2 — the secretary chat (per-project threads + one global thread)
   // ------------------------------------------------------------------
 
@@ -2938,7 +3371,18 @@ export class WarshaClient
     return decodeSecretaryChatReply(row);
   }
 
-// Project Budgets
+  /**
+   * `secretary.provisioning.list` — what each rostered agent of this project was
+   * given. Developers mode reads this. Session/Standard on the daemon; no spend.
+   */
+  async listProvisioning(projectId: ProjectId): Promise<ProvisioningRecord[]> {
+    const rows = await this.rpc<unknown[]>('secretary.provisioning.list', {
+      project_id: projectId,
+    });
+    return rows.map((row) => decodeProvisioningRecord(row));
+  }
+
+  // Project Budgets
   /**
    * `budget.show`, converted from the daemon's cents to the USD the screens present.
    *
@@ -2993,7 +3437,7 @@ export class WarshaClient
   // invented limit.
   async usageByDimension(
     dimension: 'provider_id' | 'model_id' | 'agent_role' | 'project_id',
-    projectId?: ProjectId,
+    projectId?: ProjectId
   ): Promise<UsageRow[]> {
     const wire = await this.rpc<unknown>('usage.by_dimension', {
       dimension,
@@ -3008,31 +3452,32 @@ export class WarshaClient
         dimension: String(source['dimension'] ?? ''),
         key: String(source['key'] ?? ''),
         costCents: nonNegativeInt(source['cost_cents'], 'usage.by_dimension', 'cost_cents'),
-        promptTokens: nonNegativeInt(source['prompt_tokens'], 'usage.by_dimension', 'prompt_tokens'),
+        promptTokens: nonNegativeInt(
+          source['prompt_tokens'],
+          'usage.by_dimension',
+          'prompt_tokens'
+        ),
         completionTokens: nonNegativeInt(
           source['completion_tokens'],
           'usage.by_dimension',
-          'completion_tokens',
+          'completion_tokens'
         ),
         cacheReadTokens: nonNegativeInt(
           source['cache_read_tokens'],
           'usage.by_dimension',
-          'cache_read_tokens',
+          'cache_read_tokens'
         ),
         cacheWriteTokens: nonNegativeInt(
           source['cache_write_tokens'],
           'usage.by_dimension',
-          'cache_write_tokens',
+          'cache_write_tokens'
         ),
         requests: nonNegativeInt(source['requests'], 'usage.by_dimension', 'requests'),
       };
     });
   }
 
-  async usageByTime(
-    granularity: 'day' | 'month',
-    projectId?: ProjectId,
-  ): Promise<UsageTimeRow[]> {
+  async usageByTime(granularity: 'day' | 'month', projectId?: ProjectId): Promise<UsageTimeRow[]> {
     const wire = await this.rpc<unknown>('usage.by_time', {
       granularity,
       projectId: projectId ?? null,
@@ -3049,17 +3494,17 @@ export class WarshaClient
         completionTokens: nonNegativeInt(
           source['completion_tokens'],
           'usage.by_time',
-          'completion_tokens',
+          'completion_tokens'
         ),
         cacheReadTokens: nonNegativeInt(
           source['cache_read_tokens'],
           'usage.by_time',
-          'cache_read_tokens',
+          'cache_read_tokens'
         ),
         cacheWriteTokens: nonNegativeInt(
           source['cache_write_tokens'],
           'usage.by_time',
-          'cache_write_tokens',
+          'cache_write_tokens'
         ),
         requests: nonNegativeInt(source['requests'], 'usage.by_time', 'requests'),
       };
@@ -3091,14 +3536,14 @@ export class WarshaClient
         usagePercentage: nonNegativeInt(
           quota['usage_percentage'],
           'providers.quota',
-          'usage_percentage',
+          'usage_percentage'
         ),
       };
     } else if (state === 'unknown') {
       decoded = { state: 'unknown' };
     } else {
       throw new Error(
-        `${WIRING_RESULT_ERROR} from providers.quota: "state" is not reported, estimated or unknown`,
+        `${WIRING_RESULT_ERROR} from providers.quota: "state" is not reported, estimated or unknown`
       );
     }
     const checkedAt = source['checked_at'];
@@ -3914,7 +4359,9 @@ function nonNegativeInt(value: unknown, method: string, name: string): number {
   if (value === null || value === undefined) return 0;
   const n = wiringNumber(value, method, name);
   if (!Number.isInteger(n) || n < 0) {
-    throw new Error(`${WIRING_RESULT_ERROR} from ${method}: "${name}" is not a non-negative integer`);
+    throw new Error(
+      `${WIRING_RESULT_ERROR} from ${method}: "${name}" is not a non-negative integer`
+    );
   }
   return n;
 }
@@ -4090,11 +4537,7 @@ function decodeRoutineState(value: unknown, method: string): RoutineState {
  * absent one is a wire change rather than "no value" — and decoding it as the empty
  * form would show the reviewer a blank where the daemon said something.
  */
-function evidenceField(
-  source: Record<string, unknown>,
-  name: string,
-  method: string
-): unknown {
+function evidenceField(source: Record<string, unknown>, name: string, method: string): unknown {
   if (!Object.prototype.hasOwnProperty.call(source, name)) {
     throw new Error(`${WIRING_RESULT_ERROR} from ${method}: "${name}" is missing`);
   }
@@ -4102,11 +4545,7 @@ function evidenceField(
 }
 
 /** A nested `GateEvidence` object (`tests` or a present `preview`), refused by its field name. */
-function evidenceObject(
-  value: unknown,
-  field: string,
-  method: string
-): Record<string, unknown> {
+function evidenceObject(value: unknown, field: string, method: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error(`${WIRING_RESULT_ERROR} from ${method}: "${field}" is not an object`);
   }
@@ -4119,7 +4558,11 @@ function decodeTestRun(value: unknown, method: string): TestRun {
     program: wiringString(evidenceField(source, 'program', method), method, 'program'),
     args: wiringStringList(evidenceField(source, 'args', method), method, 'args'),
     success: wiringBoolean(evidenceField(source, 'success', method), method, 'success'),
-    exit_code: wiringNullableNumber(evidenceField(source, 'exit_code', method), method, 'exit_code'),
+    exit_code: wiringNullableNumber(
+      evidenceField(source, 'exit_code', method),
+      method,
+      'exit_code'
+    ),
     stdout: wiringString(evidenceField(source, 'stdout', method), method, 'stdout'),
     stderr: wiringString(evidenceField(source, 'stderr', method), method, 'stderr'),
     duration_ms: wiringNumber(evidenceField(source, 'duration_ms', method), method, 'duration_ms'),
@@ -4579,7 +5022,9 @@ export function subscribeEvents(options: SubscribeEventsOptions): EventSubscript
     try {
       socket.send(JSON.stringify({ method, params }));
     } catch (cause) {
-      reportError(new Error(redactToken(`Could not send ${method}: ${describeCause(cause)}`, token)));
+      reportError(
+        new Error(redactToken(`Could not send ${method}: ${describeCause(cause)}`, token))
+      );
     }
   };
 

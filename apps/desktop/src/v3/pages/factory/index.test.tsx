@@ -45,6 +45,7 @@ function createMockClient(overrides: Partial<WarshaClient> = {}): WarshaClient {
   return {
     listProjects: vi.fn().mockResolvedValue([PROJECT]),
     listRuns: vi.fn().mockResolvedValue([run('run-1', 'running'), run('run-2', 'completed')]),
+    getRunEvents: vi.fn().mockResolvedValue([]),
     subscribeRun: vi.fn().mockImplementation((runId: string) =>
       Promise.resolve({
         seq: 2,
@@ -72,10 +73,10 @@ function createMockClient(overrides: Partial<WarshaClient> = {}): WarshaClient {
   } as unknown as WarshaClient;
 }
 
-function renderFactory(client: WarshaClient) {
+function renderFactory(client: WarshaClient, locale: 'en' | 'ar' = 'en') {
   return render(
     <ClientProvider client={client}>
-      <I18nProvider initialLocale="en">
+      <I18nProvider initialLocale={locale}>
         <FactoryPage />
       </I18nProvider>
     </ClientProvider>
@@ -138,12 +139,80 @@ describe('Factory floor (E3)', () => {
     await waitFor(() => expect(screen.getAllByTestId(/^factory-swarm-/).length).toBeGreaterThan(0));
   });
 
+  it('localizes the list action, role, and cost in both languages', async () => {
+    const client = createMockClient({
+      listRuns: vi.fn().mockResolvedValue([run('run-1', 'running')]),
+      subscribeRun: vi.fn().mockResolvedValue({
+        seq: 1,
+        gap_detected: false,
+        resync_required: false,
+        dropped_count: 0,
+        run: null,
+        events: [event({ kind: 'agent_step', role: 'intake', costCents: 1 })],
+      }),
+    });
+    const { unmount } = renderFactory(client, 'en');
+    await waitFor(() => expect(screen.getAllByTestId(/^factory-agent-/).length).toBeGreaterThan(0));
+    fireEvent.keyDown(window, { key: 'l' });
+    const english = await screen.findByTestId('factory-list-row-run-1:intake');
+    expect(english.querySelector('[data-testid="factory-list-action"]')?.textContent).toBe(
+      'Agent step'
+    );
+    expect(english.querySelector('[data-testid="factory-list-role"]')?.textContent).toBe('Intake');
+    expect(english.querySelector('[data-testid="factory-list-cost"]')?.textContent).toBe('1¢');
+    expect(english.textContent).not.toContain('agent_step');
+    expect(english.querySelector('[data-testid="factory-list-role"]')?.textContent).not.toBe(
+      'intake'
+    );
+    unmount();
+
+    renderFactory(client, 'ar');
+    await waitFor(() => expect(screen.getAllByTestId(/^factory-agent-/).length).toBeGreaterThan(0));
+    fireEvent.keyDown(window, { key: 'l' });
+    const arabic = await screen.findByTestId('factory-list-row-run-1:intake');
+    expect(arabic.querySelector('[data-testid="factory-list-action"]')?.textContent).toBe(
+      'خطوة الوكيل'
+    );
+    expect(arabic.querySelector('[data-testid="factory-list-role"]')?.textContent).toBe('الاستلام');
+    expect(arabic.querySelector('[data-testid="factory-list-cost"]')?.textContent).toBe('1 سنت');
+    expect(arabic.textContent).not.toContain('¢');
+    expect(arabic.textContent).not.toContain('agent_step');
+  });
+
   it('toggles the list view by keypress and the aria-live region announces it', async () => {
     renderFactory(createMockClient());
     await waitFor(() => expect(screen.getAllByTestId(/^factory-agent-/).length).toBeGreaterThan(0));
     fireEvent.keyDown(window, { key: 'l' });
     await waitFor(() => expect(screen.getByTestId('factory-list-view')).toBeDefined());
     expect(screen.getByTestId('factory-list-status').getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('places a waiting agent from persisted history when the live ring is empty', async () => {
+    const client = createMockClient({
+      listRuns: vi.fn().mockResolvedValue([run('run-1', 'running')]),
+      getRunEvents: vi.fn().mockResolvedValue([
+        event({ kind: 'AgentStep', stage: 'design', role: 'designer' }),
+        event({
+          id: 'e2',
+          kind: 'StageStarted',
+          role: null,
+          stage: 'gate_a',
+          payload: { from: 'design', to: 'gate_a' },
+          createdAt: '2026-11-18T10:00:01.000Z',
+        }),
+      ]),
+      subscribeRun: vi.fn().mockResolvedValue({
+        seq: 0,
+        gap_detected: false,
+        resync_required: false,
+        dropped_count: 0,
+        run: null,
+        events: [],
+      }),
+    });
+    renderFactory(client);
+    await waitFor(() => expect(screen.getByTestId('factory-agent-run-1:designer')).toBeDefined());
+    expect(screen.getByTestId('factory-needs-you')).toBeDefined();
   });
 
   it('lays out 32 concurrent agents without overlap artefacts', async () => {
@@ -185,5 +254,41 @@ describe('Factory floor (E3)', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(spy.mock.calls.length).toBe(afterHide);
     Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+  });
+
+  it('places active non-gate snake_case runs at their working station with localized actions in Arabic', async () => {
+    const client = createMockClient({
+      listRuns: vi.fn().mockResolvedValue([
+        { ...run('run-1', 'running'), stage: 'research' },
+      ]),
+      subscribeRun: vi.fn().mockResolvedValue({
+        seq: 2,
+        gap_detected: false,
+        resync_required: false,
+        dropped_count: 0,
+        run: null,
+        events: [
+          event({
+            id: 'e1',
+            kind: 'stage_started',
+            role: 'researcher',
+            stage: 'research',
+            payload: { action: 'start_run' },
+          }),
+        ],
+      }),
+    });
+    renderFactory(client, 'ar');
+    const marker = await screen.findByTestId('factory-agent-run-1:researcher');
+    // Planning station work row is at y=120, not break area y=258.
+    expect(marker.getAttribute('transform')).toContain(', 120)');
+    expect(marker.getAttribute('transform')).not.toContain(', 258)');
+
+    fireEvent.keyDown(window, { key: 'l' });
+    const row = await screen.findByTestId('factory-list-row-run-1:researcher');
+    expect(row.querySelectorAll('td')[1]?.textContent).toBe('يعمل');
+    const action = row.querySelector('[data-testid="factory-list-action"]')?.textContent ?? '';
+    expect(action).toBe('بدأت المرحلة: بدء التشغيل');
+    expect(action).not.toContain('start_run');
   });
 });

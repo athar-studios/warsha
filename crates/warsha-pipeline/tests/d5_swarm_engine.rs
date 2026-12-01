@@ -63,6 +63,10 @@ struct SwarmProbe {
     shared_file: Option<&'static str>,
     /// The fixture's own concurrency counters.
     counters: Arc<ProbeCounters>,
+    /// The error text a `fail_on` failure reports.
+    fail_text: &'static str,
+    /// Return `Err(BackendError)` (no `CodingResult`) when the title contains this.
+    err_on: Option<&'static str>,
 }
 
 #[async_trait::async_trait]
@@ -102,15 +106,23 @@ impl CodingBackend for SwarmProbe {
 
         self.counters.concurrent.fetch_sub(1, Ordering::SeqCst);
 
+        if let Some(err_on) = self.err_on {
+            if title.contains(err_on) {
+                return Err(BackendError::ExecutionFailed(self.fail_text.to_string()));
+            }
+        }
         if let Some(fail_on) = self.fail_on {
             if title.contains(fail_on) {
                 return Ok(CodingResult {
                     task_id: task.id,
                     success: false,
-                    diff: None,
-                    files_changed: vec![],
+                    diff: Some(format!(
+                        "+ sk-swarmPersistCanary123456\n{}",
+                        "+é\n".repeat(32 * 1024)
+                    )),
+                    files_changed: vec![file],
                     usage: None,
-                    error: Some("HTTP 429: rate limit exceeded".to_string()),
+                    error: Some(self.fail_text.to_string()),
                     duration_ms: 1,
                 });
             }
@@ -283,6 +295,23 @@ async fn fixture(
     fail_on: Option<&'static str>,
     shared_file: Option<&'static str>,
 ) -> Fixture {
+    fixture_with(
+        plan,
+        fail_on,
+        shared_file,
+        "HTTP 429: rate limit exceeded",
+        None,
+    )
+    .await
+}
+
+async fn fixture_with(
+    plan: &str,
+    fail_on: Option<&'static str>,
+    shared_file: Option<&'static str>,
+    fail_text: &'static str,
+    err_on: Option<&'static str>,
+) -> Fixture {
     let dir = tempfile::tempdir().expect("tempdir");
     let store = Arc::new(
         Store::open_at(dir.path().join("d5.db"))
@@ -294,6 +323,8 @@ async fn fixture(
         fail_on,
         shared_file,
         counters: counters.clone(),
+        fail_text,
+        err_on,
     };
     let engine =
         PipelineEngine::<SettingsStore>::new_test(store.clone(), routed_router(plan).await)
@@ -341,6 +372,14 @@ async fn enable_swarm(fx: &Fixture, max_parallel: u32) {
 /// Assign the worktree, the way the
 /// daemon does at `runs.start`, then walk the run to the Code stage.
 async fn swarm_run_to_code(fx: &Fixture, budget_cents: Option<u64>) -> warsha_core::Run {
+    swarm_run_to_code_with(fx, budget_cents, None).await
+}
+
+async fn swarm_run_to_code_with(
+    fx: &Fixture,
+    budget_cents: Option<u64>,
+    confinement: Option<warsha_core::Confinement>,
+) -> warsha_core::Run {
     let run = fx
         .engine
         .start_run(fx.project.id, "Build the thing")
@@ -359,6 +398,7 @@ async fn swarm_run_to_code(fx: &Fixture, budget_cents: Option<u64>) -> warsha_co
     run.worktree_path = Some(worktree.path.to_string_lossy().into_owned());
     run.worktree_branch = Some(format!("warsha/run-{}", run.id.0));
     run.budget_cents = budget_cents;
+    run.confinement = confinement;
     fx.store.update_run(&run).await.expect("run updated");
 
     let mut run = fx.engine.advance_stage(run.id).await.expect("Idea runs");
@@ -467,6 +507,169 @@ async fn swarm_dispatches_children_merges_locally() {
         "the summary names the subtask count, got: {}",
         artifact.content
     );
+}
+
+/// Results survive a store reopen and are attributable to each lane, including
+/// a backend that returns partial edits with success=false.
+#[tokio::test]
+async fn swarm_coding_results_are_durable_and_bounded() {
+    for fail_on in [None, Some("task one")] {
+        let fx = fixture("- task one files: src/a.txt\n", fail_on, None).await;
+        enable_swarm(&fx, 1).await;
+        let run = swarm_run_to_code(&fx, None).await;
+        let reopened = Store::open_at(fx.dir.path().join("d5.db"))
+            .await
+            .expect("store reopens");
+        let subtasks = reopened.list_run_subtasks(run.id).await.expect("subtasks");
+        assert_eq!(subtasks.len(), 1);
+        let events = reopened.get_events(run.id).await.expect("events");
+        let results: Vec<_> = events
+            .iter()
+            .filter(|event| event.payload["type"] == "swarm_coding_result")
+            .collect();
+        assert_eq!(results.len(), 1, "one durable result per execution");
+        let event = results[0];
+        assert_eq!(event.kind, warsha_core::EventKind::AgentStep);
+        assert_eq!(event.stage, Stage::Code);
+        assert_eq!(event.role, Some(Role::Coder));
+        assert_eq!(event.payload["subtask_id"], subtasks[0].id.to_string());
+        assert_eq!(
+            event.payload["session_id"],
+            subtasks[0].session_id.expect("child session").0.to_string()
+        );
+        assert_eq!(event.payload["success"], fail_on.is_none());
+        if fail_on.is_none() {
+            assert!(
+                event.payload.get("error").is_none(),
+                "a successful result carries no error key"
+            );
+        }
+        assert_eq!(
+            event.payload["files_changed"],
+            serde_json::json!(["src/task-one.txt"])
+        );
+        let diff = event.payload["diff"].as_str().expect("diff persisted");
+        if fail_on.is_none() {
+            assert_eq!(diff, "diff --git a/x b/x");
+            assert_eq!(event.payload["diff_truncated"], false);
+        } else {
+            assert!(diff.len() <= 64 * 1024);
+            assert!(diff.ends_with("\n…[truncated]"));
+            assert_eq!(event.payload["diff_truncated"], true);
+            assert!(!diff.contains("sk-swarmPersistCanary123456"));
+            assert!(diff.contains("[redacted]"));
+        }
+    }
+}
+
+/// Persisted `swarm_coding_result` / `swarm_subtask_failed` events of a run.
+async fn failure_events(
+    fx: &Fixture,
+    run_id: warsha_core::RunId,
+    kind: &str,
+) -> Vec<warsha_core::Event> {
+    fx.store
+        .get_events(run_id)
+        .await
+        .expect("events")
+        .into_iter()
+        .filter(|event| event.payload["type"] == kind)
+        .collect()
+}
+
+/// CLEAN-21: a failed subtask's error text is durable on its result event;
+/// a secret in it is masked; a successful result has no `error` key.
+#[tokio::test]
+async fn failed_result_persists_masked_error_text() {
+    // (a) the failure reason is persisted.
+    let fx = fixture("- task one files: src/a.txt\n", Some("task one"), None).await;
+    enable_swarm(&fx, 1).await;
+    let run = swarm_run_to_code(&fx, None).await;
+    let results = failure_events(&fx, run.id, "swarm_coding_result").await;
+    assert_eq!(results.len(), 1);
+    let error = results[0].payload["error"]
+        .as_str()
+        .expect("a failed result persists its error text");
+    assert!(error.contains("rate limit exceeded"), "got: {error}");
+    assert!(
+        failure_events(&fx, run.id, "swarm_subtask_failed")
+            .await
+            .is_empty(),
+        "a returned (non-Err) failure uses only the result event"
+    );
+
+    // (b) a secret canary in the backend error is masked, and the text is bounded.
+    let fx = fixture_with(
+        "- task one files: src/a.txt\n",
+        Some("task one"),
+        None,
+        "HTTP 500: upstream said key sk-failTextCanary123456 rejected",
+        None,
+    )
+    .await;
+    enable_swarm(&fx, 1).await;
+    let run = swarm_run_to_code(&fx, None).await;
+    let results = failure_events(&fx, run.id, "swarm_coding_result").await;
+    let error = results[0].payload["error"].as_str().expect("error text");
+    assert!(!error.contains("sk-failTextCanary123456"), "got: {error}");
+    assert!(error.contains("[redacted]"), "got: {error}");
+
+    // (c) a successful result keeps the exact old payload shape.
+    let fx = fixture("- task one files: src/a.txt\n", None, None).await;
+    enable_swarm(&fx, 1).await;
+    let run = swarm_run_to_code(&fx, None).await;
+    let results = failure_events(&fx, run.id, "swarm_coding_result").await;
+    assert_eq!(results.len(), 1);
+    assert!(results[0].payload.get("error").is_none());
+    assert!(failure_events(&fx, run.id, "swarm_subtask_failed")
+        .await
+        .is_empty());
+}
+
+/// CLEAN-21: an agent that errors (no result at all) persists a masked,
+/// bounded `swarm_subtask_failed` event — for a backend `Err` and for the
+/// read-only violation `Err`.
+#[tokio::test]
+async fn errored_subtask_persists_masked_failure_event() {
+    // Backend returns Err(..) carrying a secret and an oversized message.
+    let long =
+        Box::leak(format!("boom sk-errPathCanary123456 {}", "x".repeat(5000)).into_boxed_str());
+    let fx = fixture_with(
+        "- task one files: src/a.txt\n",
+        None,
+        None,
+        long,
+        Some("task one"),
+    )
+    .await;
+    enable_swarm(&fx, 1).await;
+    let run = swarm_run_to_code(&fx, None).await;
+    let subtasks = fx.store.list_run_subtasks(run.id).await.expect("subtasks");
+    assert_eq!(subtasks[0].status, warsha_core::RunSubtaskStatus::Failed);
+    assert!(failure_events(&fx, run.id, "swarm_coding_result")
+        .await
+        .is_empty());
+    let failed = failure_events(&fx, run.id, "swarm_subtask_failed").await;
+    assert_eq!(failed.len(), 1, "one failure event per errored subtask");
+    let event = &failed[0];
+    assert_eq!(event.kind, warsha_core::EventKind::AgentStep);
+    assert_eq!(event.stage, Stage::Code);
+    assert_eq!(event.role, Some(Role::Coder));
+    assert_eq!(event.payload["subtask_id"], subtasks[0].id.to_string());
+    let error = event.payload["error"].as_str().expect("error text");
+    assert!(error.contains("boom"), "got: {error}");
+    assert!(!error.contains("sk-errPathCanary123456"), "got: {error}");
+    assert!(error.contains("[redacted]"), "got: {error}");
+    assert!(error.chars().count() < 2100, "bounded, got {}", error.len());
+
+    // Read-only violation: the probe writes into a read-only run's worktree.
+    let fx = fixture("- task one files: src/a.txt\n", None, None).await;
+    enable_swarm(&fx, 1).await;
+    let run = swarm_run_to_code_with(&fx, None, Some(warsha_core::Confinement::ReadOnly)).await;
+    let failed = failure_events(&fx, run.id, "swarm_subtask_failed").await;
+    assert_eq!(failed.len(), 1, "the read-only violation is persisted");
+    let error = failed[0].payload["error"].as_str().expect("error text");
+    assert!(error.contains("read-only violation"), "got: {error}");
 }
 
 /// Two subtasks declaring a shared file never run concurrently; a subtask that

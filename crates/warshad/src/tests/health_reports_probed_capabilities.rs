@@ -49,6 +49,9 @@ async fn health_reports_probed_capabilities() {
             api_base: None,
             enabled: true,
             created_at: 0,
+            last_test_ok: None,
+            last_test_at: None,
+            last_test_error: None,
         })
         .await
         .expect("save provider");
@@ -93,6 +96,7 @@ async fn health_reports_probed_capabilities() {
         pairing_origin: std::sync::OnceLock::new(),
         events: state.events.clone(),
         start_time: state.start_time,
+        intake_tasks: state.intake_tasks.clone(),
     };
     let degraded_rpc = WarshaRpc::new(Arc::new(degraded_state));
     let degraded_health = degraded_rpc
@@ -334,6 +338,7 @@ fn state_with_secret_store(state: &Arc<DaemonState>, secrets: Arc<dyn SecretStor
         pairing_origin: std::sync::OnceLock::new(),
         events: state.events.clone(),
         start_time: state.start_time,
+        intake_tasks: state.intake_tasks.clone(),
     }
 }
 

@@ -33,6 +33,7 @@ import {
   Dialog,
   EmptyState,
   IconTerminal,
+  radioActivation,
   SettingsSection,
   Skeleton,
   StatusPill,
@@ -356,9 +357,12 @@ export function ConnectionsSection(): React.ReactElement {
                       data-action="settings.connections.tool.permission"
                       data-value={permission}
                       className="v3-settings-segmented-item"
-                      onClick={() => {
-                        void permissionAction.run(server.config.name, tool.name, permission);
-                      }}
+                      {...radioActivation(
+                        () => {
+                          void permissionAction.run(server.config.name, tool.name, permission);
+                        },
+                        { disabled: current === null || permissionAction.pending }
+                      )}
                     >
                       {t(permissionLabelKey(permission))}
                     </button>
@@ -545,11 +549,11 @@ export function ConnectionsSection(): React.ReactElement {
                       data-action="settings.connections.transport.pick"
                       data-value={transport.kind}
                       className="v3-settings-segmented-item"
-                      onClick={() => {
+                      {...radioActivation(() => {
                         setNewTransport(transport.kind);
                         setCommandError(null);
                         setUrlError(null);
-                      }}
+                      })}
                     >
                       {t(transport.labelKey)}
                     </button>

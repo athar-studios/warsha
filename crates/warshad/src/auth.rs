@@ -290,6 +290,36 @@ pub const METHOD_POLICIES: &[MethodPolicy] = &[
         tier: Standard,
     },
     M {
+        method: "projects.github_status",
+        policy: Session,
+        tier: Standard,
+    },
+    M {
+        method: "projects.prepare_folder",
+        policy: Owner,
+        tier: Standard,
+    },
+    M {
+        method: "projects.prepare_existing_folder",
+        policy: Owner,
+        tier: Standard,
+    },
+    M {
+        method: "projects.repo_status",
+        policy: Owner,
+        tier: Standard,
+    },
+    M {
+        method: "projects.clone_repo",
+        policy: Owner,
+        tier: Standard,
+    },
+    M {
+        method: "projects.create_github_repo",
+        policy: Owner,
+        tier: Standard,
+    },
+    M {
         method: "projects.get",
         policy: Session,
         tier: Standard,
@@ -396,6 +426,13 @@ pub const METHOD_POLICIES: &[MethodPolicy] = &[
         method: "secretary.chat",
         policy: Owner,
         tier: Spend,
+    },
+    // Developers-mode read of what each rostered agent was given. Same read
+    // tier as the thread list: a session may see it, nobody spends on it.
+    M {
+        method: "secretary.provisioning.list",
+        policy: Session,
+        tier: Standard,
     },
     // Ask mode (D4): a project-scoped secretary conversation, not a pipeline
     // run. It starts model work for the owner, so start/turn are Owner/Standard
@@ -902,6 +939,26 @@ pub const METHOD_POLICIES: &[MethodPolicy] = &[
     },
     M {
         method: "harness.delete",
+        policy: Owner,
+        tier: Standard,
+    },
+    M {
+        method: "coding_backends.list",
+        policy: Session,
+        tier: Standard,
+    },
+    M {
+        method: "coding_backends.test",
+        policy: Session,
+        tier: Standard,
+    },
+    M {
+        method: "backend_routing.get",
+        policy: Session,
+        tier: Standard,
+    },
+    M {
+        method: "backend_routing.set",
         policy: Owner,
         tier: Standard,
     },

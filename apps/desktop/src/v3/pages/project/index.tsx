@@ -38,7 +38,7 @@ import {
   type StatusPillState,
   type StepperStage,
 } from '@warsha/ui/v3';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAction } from '../../actions';
 import { canEndRuns } from '../../actions/capabilities';
@@ -51,6 +51,7 @@ import { getEventKey } from '../../copy/events';
 import {
   getGateQuestionKey,
   getSimpleStageLabelKey,
+  stageSentenceLabelKey,
   toSimpleStage,
   type SimpleStage,
 } from '../../copy/stages';
@@ -63,13 +64,11 @@ import {
   useRunEvents,
   useRuns,
 } from '../../data';
+import { clearInterviewEntry, hasInterviewEntry } from '../../data/interviewEntry';
+import { applyCancelledRun, applyOptimisticCancel } from '../../data/runUpdates';
 import { useRoute } from '../../router';
 import { RunModeChip, toRunModeChip } from '../bench/components/RunModeChip';
-import {
-  extractGateCode,
-  findPendingGateAtCurrentStage,
-  formatTime24,
-} from '../inbox/gateHelpers';
+import { extractGateCode, findPendingGateAtCurrentStage, formatTime24 } from '../inbox/gateHelpers';
 
 import SecretaryChat from './SecretaryChat';
 
@@ -90,6 +89,9 @@ export function pickCurrentRun(runs: readonly RunSummary[] | null | undefined): 
   return runs[0];
 }
 
+/** Delay before the single retry of a failed `interview.status` read on project entry. */
+const INTERVIEW_STATUS_RETRY_MS = 600;
+
 export function computeRunStatusPill(
   run: RunSummary | null,
   pendingGate: GateSummary | null
@@ -97,7 +99,8 @@ export function computeRunStatusPill(
   if (!run) return 'idle';
   if (pendingGate || run.status === 'awaiting_gate') return 'waiting';
   if (run.status === 'completed') return 'done';
-  if (run.status === 'failed' || run.status === 'cancelled') return 'failed';
+  if (run.status === 'failed') return 'failed';
+  if (run.status === 'cancelled') return 'cancelled';
   if (run.status === 'paused') return 'paused';
   return 'running';
 }
@@ -110,7 +113,19 @@ export function buildSimpleStepperStages(
   const activeIndex = SIMPLE_STAGE_ORDER.indexOf(activeSimple);
 
   return SIMPLE_STAGE_ORDER.map((stageKey, index) => {
-    const label = t(getSimpleStageLabelKey(stageKey === 'qa' ? 'review_qa_security' : stageKey === 'delivery' ? 'release' : stageKey === 'build' ? 'code' : stageKey === 'plan' ? 'research' : 'idea'));
+    const label = t(
+      getSimpleStageLabelKey(
+        stageKey === 'qa'
+          ? 'review_qa_security'
+          : stageKey === 'delivery'
+            ? 'release'
+            : stageKey === 'build'
+              ? 'code'
+              : stageKey === 'plan'
+                ? 'research'
+                : 'idea'
+      )
+    );
     if (!run) {
       return { key: stageKey, label, state: index === 0 ? 'current' : 'todo' };
     }
@@ -136,13 +151,119 @@ export function buildSimpleStepperStages(
 export function extractEventSummary(payload: unknown): string {
   if (!payload || typeof payload !== 'object') return '';
   const rec = payload as Record<string, unknown>;
-  if (typeof rec.summary === 'string' && rec.summary.trim()) {
-    return rec.summary.trim();
+  if (rec.action === 'provider_required') return 'project.provider_required';
+  if (rec.action === 'run_cancelled') return '';
+  const base =
+    typeof rec.summary === 'string' && rec.summary.trim()
+      ? rec.summary.trim()
+      : typeof rec.message === 'string' && rec.message.trim()
+        ? rec.message.trim()
+        : '';
+  const hint =
+    typeof rec.retry_hint === 'string' && rec.retry_hint.trim() ? rec.retry_hint.trim() : '';
+  if (base && hint) {
+    return `${base} — ${hint}`;
   }
-  if (typeof rec.message === 'string' && rec.message.trim()) {
-    return rec.message.trim();
+  return base || hint;
+}
+
+export function extractRetryHint(payload: unknown): string {
+  if (!payload || typeof payload !== 'object') return '';
+  const rec = payload as Record<string, unknown>;
+  return typeof rec.retry_hint === 'string' ? rec.retry_hint.trim() : '';
+}
+
+/** Provider name carried by a stage-failure event payload, when the daemon names one. */
+export function extractEventProvider(payload: unknown): string {
+  if (!payload || typeof payload !== 'object') return '';
+  const rec = payload as Record<string, unknown>;
+  return typeof rec.provider === 'string' ? rec.provider.trim() : '';
+}
+
+/** Newest provider name carried by an error event for the failure banner. */
+export function findFailureProvider(events: readonly WarshaEvent[] | null | undefined): string {
+  if (!events || events.length === 0) return '';
+  let provider = '';
+  let at = '';
+  for (const event of events) {
+    if (event.kind !== 'error') continue;
+    const next = extractEventProvider(event.payload);
+    if (!next || event.createdAt < at) continue;
+    provider = next;
+    at = event.createdAt;
+  }
+  return provider;
+}
+
+/**
+ * Newest retry hint for the banner that is showing.
+ *
+ * `failed` (the default, used by the failed and cancelled banners) is the
+ * newest `retry_hint` on any error event, including one with no action.
+ * `paused` uses only the newest pause-causing event (`provider_required`,
+ * `run_interrupted`, or `budget_exceeded`). A current pause with no hint
+ * returns '' and must not reuse an older sentence. An unknown current hint
+ * stays raw for the catalog fallback.
+ */
+export function findRetryHint(
+  events: readonly WarshaEvent[] | null | undefined,
+  scope: 'failed' | 'paused' = 'failed'
+): string {
+  if (!events || events.length === 0) return '';
+  if (scope === 'paused') {
+    let newest: WarshaEvent | undefined;
+    for (const event of events) {
+      if (!isPauseCausingEvent(event)) continue;
+      if (!newest || event.createdAt >= newest.createdAt) newest = event;
+    }
+    return newest ? extractRetryHint(newest.payload) : '';
+  }
+  let hint = '';
+  let at = '';
+  for (const event of events) {
+    if (event.kind !== 'error') continue;
+    const next = extractRetryHint(event.payload);
+    if (!next || event.createdAt < at) continue;
+    hint = next;
+    at = event.createdAt;
+  }
+  return hint;
+}
+
+export function projectEventLabelKey(event: WarshaEvent): string {
+  const action =
+    event.payload && typeof event.payload === 'object'
+      ? (event.payload as Record<string, unknown>).action
+      : undefined;
+  if (action === 'provider_required') return 'project.status_paused';
+  if (action === 'run_cancelled') return 'project.status_cancelled';
+  return getEventKey(event.kind);
+}
+
+function isPauseCausingEvent(event: WarshaEvent): boolean {
+  if (event.kind === 'budget_exceeded') return true;
+  if (event.kind !== 'error' || !event.payload || typeof event.payload !== 'object') return false;
+  const action = (event.payload as Record<string, unknown>).action;
+  return action === 'provider_required' || action === 'run_interrupted';
+}
+
+/** Map a daemon retry_hint sentence onto a catalog key, or '' when unknown. */
+export function retryHintKey(hint: string): string {
+  if (hint === 'Check model provider configuration and retry stage') {
+    return 'project.retry_hint.stage_failed';
+  }
+  if (hint === 'Configure a provider route for this role in Settings -> Models') {
+    return 'project.retry_hint.provider_required';
+  }
+  if (hint === 'Log in to this provider again in Settings -> Models & providers') {
+    return 'project.retry_hint.provider_auth';
   }
   return '';
+}
+
+/** Catalog key for a known daemon hint, otherwise the raw hint itself. */
+export function retryHintText(hint: string): string {
+  return retryHintKey(hint) || hint;
 }
 
 export function formatBudgetUsd(amount: number | null | undefined): string {
@@ -186,6 +307,20 @@ export function extractTestArtifacts(
   });
 }
 
+// Presentation only: preserve authored content as escaped text, not executable HTML.
+export function readableBrief(content: string): string {
+  return content.split('\n')
+    .filter((line) => !/^\s*(?:\*\*)?(?:Project ID|Run ID|Version|Created|Updated|Gate A Signed Off)(?:\*\*)?\s*:/i.test(line))
+    .filter((line) => !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line))
+    .map((line) => line
+      .replace(/^\s{0,3}#{1,6}\s+/, '')
+      .replace(/^\s*>\s?/, '')
+      .replace(/^\s*[-*+]\s+/, '')
+      .replace(/\*\*([^\n]+?)\*\*/g, '$1')
+      .replace(/`([^`]+)`/g, '$1'))
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export default function ProjectPage(): React.ReactElement {
   const t = useT();
   const client = useClient();
@@ -206,6 +341,36 @@ export default function ProjectPage(): React.ReactElement {
   const artifactsResult = useArtifacts(runId);
   const eventsResult = useRunEvents(runId);
 
+  const seenStageEvents = useRef(new Set<string>());
+  const reloadRuns = runsResult.reload;
+  const reloadGates = gatesResult.reload;
+  const reloadArtifacts = artifactsResult.reload;
+  const reloadBudget = budgetResult.reload;
+  useEffect(() => {
+    let changed = false;
+    for (const event of eventsResult.data ?? []) {
+      if (
+        event.runId !== runId ||
+        event.role !== null ||
+        (event.kind !== 'stage_started' && event.kind !== 'StageStarted')
+      ) {
+        continue;
+      }
+      if (seenStageEvents.current.has(event.id)) continue;
+      seenStageEvents.current.add(event.id);
+      changed = true;
+    }
+    // advance_stage_locked emits StageStarted {from,to}, not a pending
+    // GateDecision. Refresh both snapshots so the current-stage guard stays true.
+    if (changed) {
+      reloadRuns();
+      reloadGates();
+      reloadArtifacts();
+      reloadBudget();
+    }
+  }, [eventsResult.data, runId, reloadRuns, reloadGates, reloadArtifacts, reloadBudget]);
+
+  const gateBrief = artifactsResult.data?.find((artifact) => artifact.name === 'brief');
   const hasRunEndingCapability = canEndRuns(capabilities);
 
   // Local UI state
@@ -216,6 +381,30 @@ export default function ProjectPage(): React.ReactElement {
   const [budgetDraft, setBudgetDraft] = useState<number | string>(10);
   const [permissionsSheetOpen, setPermissionsSheetOpen] = useState(false);
   const [secretarySheetOpen, setSecretarySheetOpen] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // D-RN-UI-R5: Home recorded that it just started an interview here, so the sheet opens
+    // at once; `interview.status` can be refused (rate limit) or fail transiently.
+    const entered = projectId ? hasInterviewEntry(projectId) : false;
+    setSecretarySheetOpen(entered);
+    if (client?.interviewStatus && projectId) {
+      const read = (attempt: number): void => {
+        void client.interviewStatus(projectId as ProjectId).then((state) => {
+          if (active && state) setSecretarySheetOpen(true);
+        }).catch(() => {
+          // One quiet retry: a first refusal must not leave the owner without the sheet.
+          // The secretary entry still permits an explicit retry after that.
+          if (active && attempt === 0) retryTimer = setTimeout(() => read(1), INTERVIEW_STATUS_RETRY_MS);
+        });
+      };
+      read(0);
+    }
+    return () => {
+      active = false;
+      if (retryTimer !== undefined) clearTimeout(retryTimer);
+    };
+  }, [client, projectId]);
   const [permissionsDraft, setPermissionsDraft] = useState<ProjectPermissions | null>(null);
 
   // Capability-gated run-ending dialog/form states
@@ -240,14 +429,7 @@ export default function ProjectPage(): React.ReactElement {
     return () => {
       setReady(true);
     };
-  }, [
-    client,
-    projectResult.status,
-    runsResult.status,
-    gatesResult.status,
-    currentRun,
-    setReady,
-  ]);
+  }, [client, projectResult.status, runsResult.status, gatesResult.status, currentRun, setReady]);
 
   const pendingGate = useMemo(
     () => findPendingGateAtCurrentStage(gatesResult.data, currentRun),
@@ -341,10 +523,7 @@ export default function ProjectPage(): React.ReactElement {
     }
   });
 
-  const codeUrl = useMemo(
-    () => extractCodeUrl(artifactsResult.data),
-    [artifactsResult.data]
-  );
+  const codeUrl = useMemo(() => extractCodeUrl(artifactsResult.data), [artifactsResult.data]);
 
   const codeOpenAction = useAction('project.code.open', async () => {
     if (codeUrl && typeof window !== 'undefined') {
@@ -385,16 +564,30 @@ export default function ProjectPage(): React.ReactElement {
     setPermissionsSheetOpen(true);
   });
 
-  const savePermissionsAction = useAction('project.permissions.save', async (confinement: 'read-only' | 'workspace-write' | 'full-access', approvalMode: 'ask-always' | 'ask-for-risky' | 'never-ask') => {
-    if (!client || !projectId || !permissionsDraft) return;
-    const nextPerms = await client.setProjectPermissions(projectId as ProjectId, confinement, approvalMode);
-    setPermissionsDraft(nextPerms);
-    setPermissionsSheetOpen(false);
-  });
+  const savePermissionsAction = useAction(
+    'project.permissions.save',
+    async (
+      confinement: 'read-only' | 'workspace-write' | 'full-access',
+      approvalMode: 'ask-always' | 'ask-for-risky' | 'never-ask'
+    ) => {
+      if (!client || !projectId || !permissionsDraft) return;
+      const nextPerms = await client.setProjectPermissions(
+        projectId as ProjectId,
+        confinement,
+        approvalMode
+      );
+      setPermissionsDraft(nextPerms);
+      setPermissionsSheetOpen(false);
+    }
+  );
 
   const resetPermissionsAction = useAction('project.permissions.reset', async () => {
     if (!client || !projectId) return;
-    const nextPerms = await client.setProjectPermissions(projectId as ProjectId, undefined, undefined);
+    const nextPerms = await client.setProjectPermissions(
+      projectId as ProjectId,
+      undefined,
+      undefined
+    );
     setPermissionsDraft(nextPerms);
     setPermissionsSheetOpen(false);
   });
@@ -416,7 +609,17 @@ export default function ProjectPage(): React.ReactElement {
 
   const runCancelConfirmAction = useAction('project.run.cancel.confirm', async () => {
     if (!client || !currentRun) return;
-    await client.cancelRun(currentRun.id as RunId);
+    // D-RN-UI-R5: the owner confirmed, so show Cancelled now; roll back if the daemon refuses.
+    const rollback = applyOptimisticCancel(client, currentRun);
+    let cancelled: RunSummary;
+    try {
+      cancelled = await client.cancelRun(currentRun.id as RunId);
+    } catch (error) {
+      rollback();
+      throw error;
+    }
+    if (cancelled.status === 'cancelled') applyCancelledRun(client, cancelled);
+    else rollback();
     setCancelDialogOpen(false);
     reloadAll();
   });
@@ -438,10 +641,7 @@ export default function ProjectPage(): React.ReactElement {
   });
 
   // Derived view data
-  const stepperStages = useMemo(
-    () => buildSimpleStepperStages(currentRun, t),
-    [currentRun, t]
-  );
+  const stepperStages = useMemo(() => buildSimpleStepperStages(currentRun, t), [currentRun, t]);
 
   const visibleEvents = useMemo<WarshaEvent[]>(() => {
     const raw = eventsResult.data ?? [];
@@ -456,9 +656,12 @@ export default function ProjectPage(): React.ReactElement {
 
   const feedEvents = useMemo<ActivityEvent[]>(() => {
     return visibleEvents.map((ev) => {
-      const summary = extractEventSummary(ev.payload);
+      const rawSummary = extractEventSummary(ev.payload);
+      const summary = rawSummary === 'project.provider_required' ? t(rawSummary) : rawSummary;
+      const eventProvider = extractEventProvider(ev.payload);
       // A run's end says which ending it was (R-EXT-2). Every other kind keeps the
-      // plain-language label the map already owns.
+      // plain-language label the map already owns. A daemon-named provider is
+      // surfaced next to the message so an auth failure points at the row to fix.
       const finished = decodeRunFinished(ev);
       return {
         id: ev.id,
@@ -467,7 +670,15 @@ export default function ProjectPage(): React.ReactElement {
         stageLabel: t(getSimpleStageLabelKey(ev.stage)),
         message: (
           <span>
-            <span>{finished ? t(`events.run_finished.${finished}`) : t(getEventKey(ev.kind))}</span>
+            <span>
+              {finished ? t(`events.run_finished.${finished}`) : t(projectEventLabelKey(ev))}
+            </span>
+            {eventProvider ? (
+              <>
+                {' — '}
+                <bdi dir="ltr">{eventProvider}</bdi>
+              </>
+            ) : null}
             {summary ? (
               <>
                 {' — '}
@@ -485,6 +696,33 @@ export default function ProjectPage(): React.ReactElement {
     [artifactsResult.data]
   );
 
+  const isFailedOrCancelled =
+    currentRun !== null && (currentRun.status === 'failed' || currentRun.status === 'cancelled');
+  const isPaused = currentRun !== null && currentRun.status === 'paused';
+
+  // A paused banner uses only the newest pause-causing event. A failed or
+  // cancelled banner keeps the newest hint on any error event, including one
+  // with no action. An empty hint renders no hint element.
+  const rawRetryHint = findRetryHint(eventsResult.data, isPaused ? 'paused' : 'failed');
+  const failureProvider = useMemo(
+    () => (isFailedOrCancelled ? findFailureProvider(eventsResult.data) : ''),
+    [isFailedOrCancelled, eventsResult.data]
+  );
+  const isPausedProviderRequired = isPaused && rawRetryHint.length > 0;
+
+  const showRetryHint = isFailedOrCancelled || isPausedProviderRequired;
+
+  const retryHint = useMemo(() => {
+    if (!showRetryHint) return '';
+    const pause = [...(eventsResult.data ?? [])]
+      .filter(isPauseCausingEvent)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    if (isPaused && pause && projectEventLabelKey(pause) === 'project.status_paused') {
+      return 'project.retry_hint.provider_required';
+    }
+    return retryHintText(rawRetryHint);
+  }, [showRetryHint, rawRetryHint, eventsResult.data, isPaused]);
+
   const statusPillState = computeRunStatusPill(currentRun, pendingGate);
   const statusLabels: Record<StatusPillState, string> = {
     idle: t('project.status_idle'),
@@ -492,6 +730,7 @@ export default function ProjectPage(): React.ReactElement {
     waiting: t('project.status_waiting'),
     done: t('project.status_done'),
     failed: t('project.status_failed'),
+    cancelled: t('project.status_cancelled'),
     paused: t('project.status_paused'),
   };
 
@@ -525,11 +764,7 @@ export default function ProjectPage(): React.ReactElement {
 
     return (
       <div className="v3-project-page" data-testid="project-error">
-        <Banner
-          variant="danger"
-          title={t('project.error_title')}
-          action={retryButton}
-        >
+        <Banner variant="danger" title={t('project.error_title')} action={retryButton}>
           {projectResult.error?.message ? (
             <bdi dir="auto">{projectResult.error.message}</bdi>
           ) : null}
@@ -542,10 +777,7 @@ export default function ProjectPage(): React.ReactElement {
   if (projectResult.status === 'empty' || !projectResult.data) {
     return (
       <div className="v3-project-page" data-testid="project-empty">
-        <EmptyState
-          title={t('project.empty')}
-          description={t('project.empty_description')}
-        />
+        <EmptyState title={t('project.empty')} description={t('project.empty_description')} />
       </div>
     );
   }
@@ -553,15 +785,10 @@ export default function ProjectPage(): React.ReactElement {
   const project = projectResult.data;
   const preview = previewResult.status === 'ready' ? previewResult.data : null;
   const isPreviewActive =
-    preview !== null &&
-    (preview.status === 'running' || preview.status === 'starting');
+    preview !== null && (preview.status === 'running' || preview.status === 'starting');
 
   const spentStr = formatBudgetUsd(budgetResult.data?.spentUsd);
   const totalStr = formatBudgetUsd(budgetResult.data?.totalBudgetUsd ?? 10);
-
-  const isFailedOrCancelled =
-    currentRun !== null &&
-    (currentRun.status === 'failed' || currentRun.status === 'cancelled');
 
   const restartButton = (
     <Button
@@ -593,9 +820,7 @@ export default function ProjectPage(): React.ReactElement {
               data-testid="project-status-pill"
             />
             {currentRun && currentRun.runMode && toRunModeChip(currentRun.runMode) !== 'agent' ? (
-              <RunModeChip
-                runMode={currentRun.runMode}
-              />
+              <RunModeChip runMode={currentRun.runMode} />
             ) : null}
           </div>
 
@@ -665,16 +890,43 @@ export default function ProjectPage(): React.ReactElement {
         </div>
       </header>
 
-      {/* Failed / Cancelled Banner */}
-      {isFailedOrCancelled && (
+      {/* Failed / Cancelled Banner, or a paused unrouted-intake notice (M-2). */}
+      {(isFailedOrCancelled || (isPausedProviderRequired && retryHint)) && (
         <Banner
-          variant="danger"
-          action={restartButton}
-          data-testid="project-run-ended-banner"
+          variant={isFailedOrCancelled ? 'danger' : 'attention'}
+          action={isFailedOrCancelled ? restartButton : undefined}
+          data-testid={isFailedOrCancelled ? 'project-run-ended-banner' : 'project-paused-notice'}
         >
-          {currentRun.status === 'cancelled'
-            ? t('project.run_cancelled_banner')
-            : t('project.run_failed_banner')}
+          <div>
+            {isFailedOrCancelled ? (
+              <div>
+                {currentRun.status === 'cancelled'
+                  ? t('project.run_cancelled_banner')
+                  : t('project.run_failed_banner')}
+                {failureProvider ? (
+                  <>
+                    {' — '}
+                    <bdi dir="ltr" data-testid="project-banner-provider">
+                      {failureProvider}
+                    </bdi>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {retryHint.trim() ? (
+              <div
+                className="v3-project-banner-retry-hint"
+                data-testid="project-banner-retry-hint"
+                style={{
+                  marginBlockStart: 'var(--w-space-1)',
+                  fontSize: 'var(--w-font-size-xs)',
+                  color: 'var(--w-text-muted)',
+                }}
+              >
+                <bdi dir="auto">{retryHint.startsWith('project.') ? t(retryHint) : retryHint}</bdi>
+              </div>
+            ) : null}
+          </div>
         </Banner>
       )}
 
@@ -693,6 +945,15 @@ export default function ProjectPage(): React.ReactElement {
           <h2 className="v3-project-decision-question">
             {t(getGateQuestionKey(extractGateCode(pendingGate.stage)))}
           </h2>
+
+          {pendingGate.stage === 'gate_a' && gateBrief?.content && (
+            <pre
+              className="v3-project-gate-brief"
+              style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+            >
+              <bdi dir="auto">{readableBrief(gateBrief.content)}</bdi>
+            </pre>
+          )}
 
           {hasRunEndingCapability && changesOpen && (
             <div className="v3-project-changes-box">
@@ -767,27 +1028,33 @@ export default function ProjectPage(): React.ReactElement {
         aria-label={t('project.current_status')}
         data-testid="project-stepper-section"
       >
-        <Stepper
-          stages={stepperStages}
-          size="simple"
-          data-testid="project-stepper"
-        />
+        <Stepper stages={stepperStages} size="simple" data-testid="project-stepper" />
 
         <div className="v3-project-stage-sentence" data-testid="project-latest-sentence">
           {currentRun ? (
             <>
               <span>
                 {t('project.stage_now', {
-                  stage: t(getSimpleStageLabelKey(currentRun.stage)),
+                  stage: t(stageSentenceLabelKey(currentRun.stage)),
                 })}
               </span>
               {latestEvent ? (
                 <>
                   <span>·</span>
-                  <span>{t(getEventKey(latestEvent.kind))}</span>
+                  <span>{t(projectEventLabelKey(latestEvent))}</span>
+                  {extractEventProvider(latestEvent.payload) ? (
+                    <>
+                      <span>·</span>
+                      <bdi dir="ltr">{extractEventProvider(latestEvent.payload)}</bdi>
+                    </>
+                  ) : null}
                   {extractEventSummary(latestEvent.payload) ? (
                     <bdi dir="auto">
-                      ({extractEventSummary(latestEvent.payload)})
+                      (
+                      {extractEventSummary(latestEvent.payload) === 'project.provider_required'
+                        ? t('project.provider_required')
+                        : extractEventSummary(latestEvent.payload)}
+                      )
                     </bdi>
                   ) : null}
                 </>
@@ -808,18 +1075,12 @@ export default function ProjectPage(): React.ReactElement {
               <h2 className="v3-project-card-title">{t('project.preview_title')}</h2>
               <StatusPill
                 status={isPreviewActive ? 'running' : 'idle'}
-                label={
-                  isPreviewActive
-                    ? t('project.status_running')
-                    : t('project.status_idle')
-                }
+                label={isPreviewActive ? t('project.status_running') : t('project.status_idle')}
               />
             </div>
 
             <div className="v3-project-meta-line">
-              {isPreviewActive
-                ? t('project.preview_running')
-                : t('project.preview_idle')}
+              {isPreviewActive ? t('project.preview_running') : t('project.preview_idle')}
             </div>
 
             <div className="v3-project-preview-actions">
@@ -976,12 +1237,19 @@ export default function ProjectPage(): React.ReactElement {
       {/* E2: the secretary chat sheet — proposals confirm through the owner's own RPCs. */}
       <Sheet
         open={secretarySheetOpen}
-        onClose={() => setSecretarySheetOpen(false)}
+        onClose={() => {
+          if (projectId) clearInterviewEntry(projectId);
+          setSecretarySheetOpen(false);
+        }}
         title={t('secretary.title')}
         closeLabel={t('common.close')}
         data-testid="project-secretary-sheet"
       >
-        <SecretaryChat projectId={projectId as ProjectId | null} t={t} onConfirmed={() => setSecretarySheetOpen(false)} />
+        <SecretaryChat
+          projectId={projectId as ProjectId | null}
+          t={t}
+          onConfirmed={() => setSecretarySheetOpen(false)}
+        />
       </Sheet>
 
       {/* Tests Artifact Sheet */}
@@ -1055,28 +1323,60 @@ export default function ProjectPage(): React.ReactElement {
                 label={t('settings.permissions.confinement_label')}
                 options={[
                   { value: 'read-only', label: t('settings.permissions.confinement.read_only') },
-                  { value: 'workspace-write', label: t('settings.permissions.confinement.workspace_write') },
-                  { value: 'full-access', label: t('settings.permissions.confinement.full_access') },
+                  {
+                    value: 'workspace-write',
+                    label: t('settings.permissions.confinement.workspace_write'),
+                  },
+                  {
+                    value: 'full-access',
+                    label: t('settings.permissions.confinement.full_access'),
+                  },
                 ]}
                 value={permissionsDraft.confinement}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPermissionsDraft((prev: ProjectPermissions | null) => prev ? ({ ...prev, confinement: e.target.value as ProjectPermissions['confinement'] }) : null)}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                  setPermissionsDraft((prev: ProjectPermissions | null) =>
+                    prev
+                      ? {
+                          ...prev,
+                          confinement: e.target.value as ProjectPermissions['confinement'],
+                        }
+                      : null
+                  )
+                }
               />
               <Select
                 label={t('settings.permissions.approval_label')}
                 options={[
                   { value: 'ask-always', label: t('settings.permissions.approval.ask_always') },
-                  { value: 'ask-for-risky', label: t('settings.permissions.approval.ask_for_risky') },
+                  {
+                    value: 'ask-for-risky',
+                    label: t('settings.permissions.approval.ask_for_risky'),
+                  },
                   { value: 'never-ask', label: t('settings.permissions.approval.never_ask') },
                 ]}
                 value={permissionsDraft.approvalMode}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPermissionsDraft((prev: ProjectPermissions | null) => prev ? ({ ...prev, approvalMode: e.target.value as ProjectPermissions['approvalMode'] }) : null)}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                  setPermissionsDraft((prev: ProjectPermissions | null) =>
+                    prev
+                      ? {
+                          ...prev,
+                          approvalMode: e.target.value as ProjectPermissions['approvalMode'],
+                        }
+                      : null
+                  )
+                }
               />
               <div className="v3-project-dock-actions">
                 <Button
                   variant="primary"
                   data-action="project.permissions.save"
                   loading={savePermissionsAction.pending}
-                  onClick={() => void savePermissionsAction.run(permissionsDraft.confinement, permissionsDraft.approvalMode)}
+                  onClick={() =>
+                    void savePermissionsAction.run(
+                      permissionsDraft.confinement,
+                      permissionsDraft.approvalMode
+                    )
+                  }
                 >
                   {t('project.permissions.save')}
                 </Button>

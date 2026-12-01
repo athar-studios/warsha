@@ -2,19 +2,21 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type {
   CostEstimate,
+  InterviewState,
   ProposalAction,
   SecretaryChatReply,
   SecretaryThread,
   SecretaryTurn,
   WarshaClient,
 } from '@warsha/client';
-import { I18nProvider } from '@warsha/i18n/v3';
+import { I18nProvider, translate } from '@warsha/i18n/v3';
+import type { Locale } from '@warsha/i18n/v3';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ClientProvider } from '../../app/ClientContext';
 
-import SecretaryChat, { ProposalCard } from './SecretaryChat';
+import SecretaryChat, { interviewProgressKey, ProposalCard } from './SecretaryChat';
 
 type ProjectId = Parameters<WarshaClient['startRun']>[0];
 
@@ -55,6 +57,7 @@ function mockClient(overrides: {
   startRun?: ReturnType<typeof vi.fn>;
 }): WarshaClient {
   return {
+    interviewStatus: vi.fn().mockResolvedValue(null),
     listSecretaryThreads: vi.fn().mockResolvedValue(THREads),
     getSecretaryTurns: vi.fn().mockResolvedValue(overrides.turns ?? [ownerTurn, proposalTurn('turn-1')]),
     secretaryChat: vi.fn().mockResolvedValue(
@@ -97,6 +100,127 @@ function renderPanel(client: WarshaClient, projectId: ProjectId | null): void {
 describe('SecretaryChat', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('answers the interview and shows persisted provisioning on completion instead of general chat', async () => {
+    const state: InterviewState = {
+      project_id: 'p1', brief: {}, covered_topics: [], open_topics: ['audience'],
+      current_topic: 'audience', next_question: 'Who is this for?', transcript: [],
+      is_done: false, updated_at: '2026-11-26T00:00:00Z',
+    };
+    const client = {
+      ...mockClient({}),
+      interviewStatus: vi.fn().mockResolvedValue(state),
+      interviewTurn: vi.fn().mockResolvedValue({ kind: 'done', state: { ...state, is_done: true, covered_topics: ['audience'], open_topics: [] }, idea_text: 'For teachers' }),
+      listProvisioning: vi.fn().mockResolvedValue([{ projectId: 'p1', agentId: 'secretary', role: 'secretary', skills: ['secretary-interview'], tools: ['read'], source: 'builtin', audited: true, createdAt: state.updated_at }]),
+    } as unknown as WarshaClient;
+    renderPanel(client, 'p1' as ProjectId);
+    expect(await screen.findByText('Who is this for?')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('secretary.interview.answer'), { target: { value: 'Teachers' } });
+    fireEvent.click(screen.getByText('secretary.interview.send'));
+    expect(await screen.findByText('secretary.interview.completed')).toBeTruthy();
+    expect(await screen.findByText('secretary-interview')).toBeTruthy();
+    expect(screen.getByText('secretary.interview.developers')).toBeTruthy();
+    expect(client.interviewTurn).toHaveBeenCalledWith('p1', 'Teachers');
+    expect(client.listProvisioning).toHaveBeenCalledWith('p1');
+    expect(client.secretaryChat).not.toHaveBeenCalled();
+    expect(client.listSecretaryThreads).not.toHaveBeenCalled();
+  });
+
+  it.each(['en', 'ar'] as const)(
+    'renders every provisioning role localized and the early-finish answer as a label in %s',
+    async (locale: Locale) => {
+      const t = (key: string, vars?: Record<string, string | number>): string => translate(locale, key, vars);
+      const roles = ['intake', 'researcher', 'p_m', 'designer', 'architect', 'coder', 'reviewer', 'q_a', 'security', 'release', 'marketer', 'feedback', 'secretary'];
+      const state: InterviewState = {
+        project_id: 'p1', brief: {}, covered_topics: ['audience'], open_topics: [],
+        transcript: [{ question: 'Who is this for?', answer: 'Teachers' }, { question: 'Anything else?', answer: 'enough' }],
+        is_done: true, updated_at: '2026-11-26T00:00:00Z',
+      } as unknown as InterviewState;
+      const client = {
+        ...mockClient({}),
+        interviewStatus: vi.fn().mockResolvedValue(state),
+        listProvisioning: vi.fn().mockResolvedValue(roles.map((role) => ({ projectId: 'p1', agentId: `agent-${role}`, role, skills: [], tools: [], source: 'builtin', audited: true, createdAt: state.updated_at }))),
+      } as unknown as WarshaClient;
+      render(
+        <I18nProvider initialLocale={locale}>
+          <ClientProvider client={client}>
+            <SecretaryChat projectId={'p1' as ProjectId} t={t} />
+          </ClientProvider>
+        </I18nProvider>
+      );
+      expect(await screen.findByText('agent-p_m')).toBeTruthy();
+      const text = screen.getByTestId('secretary-interview').textContent ?? '';
+      expect(text).not.toContain('settings.role.');
+      expect(text).toContain(t('settings.role.pm'));
+      expect(text).toContain(t('settings.role.qa'));
+      // The early-finish answer is the daemon's stop word; the transcript localizes it.
+      expect(screen.queryByText('enough')).toBeNull();
+      expect(screen.getByText(t('secretary.interview.enough_answer'))).toBeTruthy();
+      expect(screen.getByText('Teachers')).toBeTruthy();
+      // A finished single-topic interview reads as finished and singular, never
+      // as "1 of 1 topics" (D-RN-CLEAN3-COPY-1, CLEAN-4).
+      expect(
+        screen.getByText(
+          locale === 'ar'
+            ? 'انتهت المقابلة — غطّينا المحور الوحيد'
+            : 'Interview finished — we covered the one topic'
+        )
+      ).toBeTruthy();
+      expect(screen.queryByText(t('secretary.interview.progress_done', { covered: 1, total: 1 }))).toBeNull();
+    }
+  );
+
+  it('picks the singular progress key for a one-topic interview', () => {
+    expect(interviewProgressKey(0, 1, false)).toBe('secretary.interview.progress_one_pending');
+    expect(interviewProgressKey(1, 1, false)).toBe('secretary.interview.progress_one');
+    expect(interviewProgressKey(1, 1, true)).toBe('secretary.interview.progress_done_one');
+    expect(interviewProgressKey(1, 3, false)).toBe('secretary.interview.progress');
+    expect(interviewProgressKey(3, 3, true)).toBe('secretary.interview.progress_done');
+  });
+
+  it('renders the singular Arabic progress while one topic is still open', async () => {
+    const client = mockClient({});
+    vi.mocked(client.interviewStatus).mockResolvedValue({
+      project_id: 'p1',
+      brief: {},
+      covered_topics: [],
+      open_topics: ['audience'],
+      transcript: [],
+      is_done: false,
+      updated_at: '',
+    } as unknown as InterviewState);
+    render(
+      <I18nProvider initialLocale="ar">
+        <ClientProvider client={client}>
+          <SecretaryChat projectId={'p1' as ProjectId} t={(key, vars) => translate('ar', key, vars)} />
+        </ClientProvider>
+      </I18nProvider>
+    );
+    expect(await screen.findByText('لم يُغطَّ المحور الوحيد بعد')).toBeTruthy();
+  });
+
+  it('does not fall back to general chat when interview status fails, and retries', async () => {
+    const client = mockClient({});
+    vi.mocked(client.interviewStatus).mockRejectedValueOnce(new Error('offline'));
+    renderPanel(client, 'p1' as ProjectId);
+    expect(await screen.findByText('secretary.error')).toBeTruthy();
+    expect(client.listSecretaryThreads).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('secretary.interview.retry'));
+    expect(await screen.findByTestId('secretary-chat')).toBeTruthy();
+    expect(client.interviewStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('resumes a completed interview and retries a failed provisioning read', async () => {
+    const client = mockClient({});
+    vi.mocked(client.interviewStatus).mockResolvedValue({ project_id: 'p1', brief: {}, covered_topics: ['audience'], open_topics: [], transcript: [], is_done: true, updated_at: '' });
+    client.listProvisioning = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue([]);
+    renderPanel(client, 'p1' as ProjectId);
+    expect(await screen.findByText('secretary.interview.completed')).toBeTruthy();
+    fireEvent.click(await screen.findByText('secretary.interview.retry'));
+    expect(await screen.findByText('secretary.interview.empty')).toBeTruthy();
+    expect(client.listProvisioning).toHaveBeenCalledTimes(2);
+    expect(client.listSecretaryThreads).not.toHaveBeenCalled();
   });
 
   it('calls mcpPermissionsSet(..., "deny") when allow: false', async () => {

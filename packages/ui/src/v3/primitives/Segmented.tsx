@@ -1,7 +1,12 @@
 // packages/ui/src/v3/primitives/Segmented.tsx — Design System v3 Segmented Control (DS v3 §3.1)
 // 2–4 options, single choice, role="radiogroup", arrows move, Space/Enter selects.
+// CLEAN-16: a press selects on primary-button pointerdown AND on click (see ./radioActivation), once per gesture.
+// No inline pointer-events: the CLEAN-10 container `none` / button `auto` inversion was removed — label content
+// resolves the click to the button by ordinary bubbling.
 
 import React, { useRef } from 'react';
+
+import { radioActivation } from './radioActivation';
 
 export interface SegmentedOption {
   value: string;
@@ -79,6 +84,10 @@ export const Segmented: React.FC<SegmentedProps> = ({
       {options.map((opt, idx) => {
         const isSelected = opt.value === value;
         const optDisabled = disabled || opt.disabled;
+        const activation = radioActivation<HTMLButtonElement>(() => onChange(opt.value), {
+          disabled: optDisabled,
+          onKeyDown: (e) => handleKeyDown(e, idx),
+        });
 
         return (
           <button
@@ -88,8 +97,7 @@ export const Segmented: React.FC<SegmentedProps> = ({
             aria-checked={isSelected}
             disabled={optDisabled}
             tabIndex={isSelected ? 0 : -1}
-            onClick={() => !optDisabled && onChange(opt.value)}
-            onKeyDown={(e) => handleKeyDown(e, idx)}
+            {...activation}
             className={`w-segmented__item ${isSelected ? 'w-segmented__item--selected' : ''}`.trim()}
             style={{
               display: 'inline-flex',
@@ -111,7 +119,7 @@ export const Segmented: React.FC<SegmentedProps> = ({
               transition: 'background-color var(--w-dur-fast) var(--w-ease), color var(--w-dur-fast) var(--w-ease)',
             }}
           >
-            {opt.label}
+            <span>{opt.label}</span>
           </button>
         );
       })}

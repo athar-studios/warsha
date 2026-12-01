@@ -68,6 +68,128 @@ pub struct CatalogEntry {
     pub permission_mapping: Option<String>,
 }
 
+/// Diagnostic health result of a coding engine CLI check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CliHealthDiagnostics {
+    pub name: String,
+    pub command: String,
+    pub installed: bool,
+    pub ready: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    pub status: String,
+    pub auth_required: bool,
+}
+
+/// Check CLI readiness beyond `which()`: runs `<command> --version` with timeout,
+/// surfaces version and auth/login status. Fails closed (ready = false) on timeout.
+pub async fn check_cli_health(
+    name: &str,
+    command: &str,
+    timeout: std::time::Duration,
+) -> CliHealthDiagnostics {
+    if which::which(command).is_err() {
+        return CliHealthDiagnostics {
+            name: name.to_string(),
+            command: command.to_string(),
+            installed: false,
+            ready: false,
+            version: None,
+            status: "Executable not found in PATH".to_string(),
+            auth_required: false,
+        };
+    }
+
+    let child_future = tokio::process::Command::new(command)
+        .arg("--version")
+        .kill_on_drop(true)
+        .output();
+
+    match tokio::time::timeout(timeout, child_future).await {
+        Err(_) => CliHealthDiagnostics {
+            name: name.to_string(),
+            command: command.to_string(),
+            installed: true,
+            ready: false,
+            version: None,
+            status: "Timed out checking CLI readiness".to_string(),
+            auth_required: false,
+        },
+        Ok(Err(err)) => CliHealthDiagnostics {
+            name: name.to_string(),
+            command: command.to_string(),
+            installed: true,
+            ready: false,
+            version: None,
+            status: format!("Failed to execute command: {err}"),
+            auth_required: false,
+        },
+        Ok(Ok(output)) => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let combined = format!("{stdout} {stderr}").to_lowercase();
+
+            let auth_required = combined.contains("login")
+                || combined.contains("not logged in")
+                || combined.contains("auth")
+                || combined.contains("unauthorized")
+                || combined.contains("api key")
+                || combined.contains("authentication");
+
+            let raw_version = stdout.trim();
+            let first_line = raw_version.lines().next().unwrap_or("").trim().to_string();
+            let version = if !first_line.is_empty() {
+                Some(first_line)
+            } else {
+                let err_first_line = stderr.lines().next().unwrap_or("").trim().to_string();
+                if !err_first_line.is_empty() && output.status.success() {
+                    Some(err_first_line)
+                } else {
+                    None
+                }
+            };
+
+            if output.status.success() {
+                CliHealthDiagnostics {
+                    name: name.to_string(),
+                    command: command.to_string(),
+                    installed: true,
+                    ready: !auth_required,
+                    version,
+                    status: if auth_required {
+                        "Authentication required".to_string()
+                    } else {
+                        "Ready".to_string()
+                    },
+                    auth_required,
+                }
+            } else {
+                let err_msg = if !stderr.trim().is_empty() {
+                    stderr.trim().lines().next().unwrap_or("").to_string()
+                } else if !stdout.trim().is_empty() {
+                    stdout.trim().lines().next().unwrap_or("").to_string()
+                } else {
+                    format!("Process exited with status {}", output.status)
+                };
+
+                CliHealthDiagnostics {
+                    name: name.to_string(),
+                    command: command.to_string(),
+                    installed: true,
+                    ready: false,
+                    version,
+                    status: if auth_required {
+                        "Authentication required".to_string()
+                    } else {
+                        format!("CLI check failed: {err_msg}")
+                    },
+                    auth_required,
+                }
+            }
+        }
+    }
+}
+
 const FORBIDDEN_PERMISSION_SKIPPING_SUBSTRINGS: &[&str] = &[
     "dangerously-skip-permissions",
     "bypass-permissions",
@@ -151,6 +273,11 @@ impl CatalogEntry {
     /// Check if the executable is installed on the local system PATH.
     pub fn is_installed(&self) -> bool {
         which::which(&self.command).is_ok()
+    }
+
+    /// Check CLI health and readiness by running `<command> --version` with a timeout (fail-closed).
+    pub async fn check_health(&self, timeout: std::time::Duration) -> CliHealthDiagnostics {
+        check_cli_health(&self.name, &self.command, timeout).await
     }
 
     /// Check if this catalog entry carries a permission-skipping flag.
@@ -416,5 +543,91 @@ mod tests {
         );
         assert_eq!(codex.tier, VerificationTier::A);
         assert_eq!(codex.output_format, OutputFormat::Jsonl);
+    }
+
+    #[tokio::test]
+    async fn test_cli_health_missing_executable() {
+        let diag = check_cli_health(
+            "phantom",
+            "nonexistent-cli-binary-xyz",
+            std::time::Duration::from_millis(500),
+        )
+        .await;
+        assert_eq!(diag.name, "phantom");
+        assert!(!diag.installed);
+        assert!(!diag.ready);
+        assert!(diag.version.is_none());
+        assert_eq!(diag.status, "Executable not found in PATH");
+        assert!(!diag.auth_required);
+    }
+
+    #[tokio::test]
+    async fn test_cli_health_existing_command_git() {
+        let diag = check_cli_health("git", "git", std::time::Duration::from_secs(3)).await;
+        assert_eq!(diag.name, "git");
+        assert!(diag.installed);
+        assert!(diag.ready);
+        assert!(diag.version.is_some());
+        let ver = diag.version.as_deref().unwrap_or("");
+        assert!(
+            ver.contains("git version"),
+            "expected git version string, got: {ver}"
+        );
+        assert_eq!(diag.status, "Ready");
+        assert!(!diag.auth_required);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_cli_health_timeout_fails_closed() {
+        // Deterministic: probe a blocking `sh -c 'sleep 30'` shim by absolute path
+        // so exec always succeeds and the 200ms timeout must fail closed without
+        // mutating the process-wide PATH.
+        let temp = tempfile::tempdir().expect("probe dir");
+        let shim = temp.path().join("warsha-block-forever");
+        let staging = temp.path().join(".warsha-block-forever.tmp");
+        {
+            use std::io::Write;
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&staging)
+                .expect("staging shim opened");
+            file.write_all(b"#!/bin/sh\nexec sleep 30\n")
+                .expect("shim written");
+            file.sync_all().expect("shim synced");
+        }
+        std::fs::rename(&staging, &shim).expect("shim published");
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&shim).expect("shim exists").permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&shim, perms).expect("shim executable");
+        }
+        let mut last_err = String::new();
+        let mut diag = None;
+        for _ in 0..10 {
+            let d = check_cli_health(
+                "blocker",
+                shim.to_str().expect("valid utf8 path"),
+                std::time::Duration::from_millis(200),
+            )
+            .await;
+            if d.status.contains("Text file busy") || d.status.contains("os error 26") {
+                last_err.clone_from(&d.status);
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                continue;
+            }
+            diag = Some(d);
+            break;
+        }
+        let diag = diag.unwrap_or_else(|| {
+            panic!("cli health still Text file busy after 10 retries, last: {last_err}")
+        });
+        assert!(diag.installed, "the blocking shim exists");
+        assert!(!diag.ready, "timeout must fail closed");
+        assert!(diag.version.is_none());
+        assert!(diag.status.contains("Timed out"));
     }
 }

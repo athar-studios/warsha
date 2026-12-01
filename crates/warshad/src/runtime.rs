@@ -157,7 +157,7 @@ pub(crate) const CUSTOM_BACKENDS_DOCUMENT: &str = "custom-backends";
 pub(crate) const BACKEND_ROUTINGS_DOCUMENT: &str = "backend-routings";
 
 /// Stored per-project / per-role coding backend selection configuration.
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BackendRoutingsConfig {
     #[serde(default)]
     pub default_backend: Option<String>,
@@ -306,6 +306,27 @@ pub(crate) async fn seed_backend_routings(
     }
 }
 
+/// Write the backend routings configuration to the daemon's settings (R-NEXT GAP-H1).
+pub(crate) async fn store_backend_routings(
+    settings: &SettingsStore,
+    config: &BackendRoutingsConfig,
+) -> Result<()> {
+    let document = serde_json::to_value(config).map_err(|error| {
+        DaemonError::Config(format!(
+            "the backend routings could not be encoded: {error}"
+        ))
+    })?;
+    settings
+        .save_document(BACKEND_ROUTINGS_DOCUMENT, &document)
+        .await?;
+    Ok(())
+}
+
+/// The per-project / per-role backend routing config as loaded from settings.
+pub(crate) async fn load_backend_routings(settings: &SettingsStore) -> BackendRoutingsConfig {
+    seed_backend_routings(settings).await.unwrap_or_default()
+}
+
 /// The loop's stored conversation, if there is one.
 pub(crate) async fn seed_agent_snapshot(
     settings: &SettingsStore,
@@ -350,10 +371,13 @@ pub(crate) async fn register_configured_providers(
         if !provider.enabled {
             continue;
         }
-        if provider.name == MOCK_PROVIDER_ID {
+        if provider.name == MOCK_PROVIDER_ID || provider.name == "mock-503" {
             // The daemon's own offline provider owns this id; a row that tries to take
             // it is refused rather than silently replacing what every test routes to.
-            warn!("a stored provider is named {MOCK_PROVIDER_ID} and was not registered");
+            warn!(
+                "a stored provider is named {} and was not registered",
+                provider.name
+            );
             continue;
         }
         let deferred = DeferredProvider::new(provider.clone(), Arc::clone(factory));

@@ -8,6 +8,7 @@ import {
   IconButton,
   IconInbox,
   IconSettings,
+  radioActivation,
   ToastProvider,
   TopBar,
   useToast,
@@ -21,6 +22,7 @@ import { useDensity, type AppMode } from '../../app/DensityContext';
 import { subscribeToast, type ToastMessage } from '../../app/toast';
 import { useSoundCues } from '../../app/useSoundCues';
 import { isDaemonHealthy, useHealth, useProjects } from '../../data';
+import { mergeRunUpdates, useRunUpdates } from '../../data/runUpdates';
 import { useNavigate, useRoute } from '../../router';
 
 import '@warsha/ui/v3/tokens/tokens.css';
@@ -41,9 +43,7 @@ export function countPendingGatesAtCurrentStage(
   gates: readonly GateSummary[],
   runStage: Stage
 ): number {
-  return gates.filter(
-    (gate) => gate.state.state === 'pending' && gate.stage === runStage
-  ).length;
+  return gates.filter((gate) => gate.state.state === 'pending' && gate.stage === runStage).length;
 }
 
 function ToastBridge(): null {
@@ -84,7 +84,12 @@ export function Frame({ children }: FrameProps): React.ReactElement {
   const healthResult = useHealth();
 
   const [inboxCount, setInboxCount] = useState<number>(0);
-  const [runsByProject, setRunsByProject] = useState<Record<string, RunSummary[]>>({});
+  const [runSnapshots, setRunsByProject] = useState<Record<string, RunSummary[]>>({});
+  const [waitingRunIds, setWaitingRunIds] = useState<ReadonlySet<string>>(new Set());
+  const runUpdates = useRunUpdates(client);
+  const runsByProject = useMemo(() => Object.fromEntries(
+    Object.entries(runSnapshots).map(([id, runs]) => [id, mergeRunUpdates(runs, runUpdates)])
+  ), [runSnapshots, runUpdates]);
   const initialModeSyncedRef = useRef(false);
 
   // Sync mode with Tauri shell config on mount if available
@@ -128,11 +133,13 @@ export function Frame({ children }: FrameProps): React.ReactElement {
     }
 
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const projectList = projectsResult.data;
 
     const loadData = async (): Promise<void> => {
       const runsMap: Record<string, RunSummary[]> = {};
       let totalWaiting = 0;
+      const waitingIds = new Set<string>();
 
       await Promise.all(
         projectList.map(async (project: ProjectSummary) => {
@@ -153,7 +160,9 @@ export function Frame({ children }: FrameProps): React.ReactElement {
               try {
                 const gates = await client.getGates(run.id);
                 // Amendment §5.5-b: only count the gate at the run's current stage
-                totalWaiting += countPendingGatesAtCurrentStage(gates, run.stage);
+                const waiting = countPendingGatesAtCurrentStage(gates, run.stage);
+                totalWaiting += waiting;
+                if (waiting > 0) waitingIds.add(run.id);
               } catch {
                 // Ignore gate query failure for single run
               }
@@ -167,6 +176,11 @@ export function Frame({ children }: FrameProps): React.ReactElement {
       if (active) {
         setRunsByProject(runsMap);
         setInboxCount(totalWaiting);
+        setWaitingRunIds(waitingIds);
+        // runs.start returns before intake finishes; project actions also update the
+        // daemon independently of this frame. Read authoritative rows, never infer
+        // status from an error event (provider_required is a pause, not a failure).
+        timer = setTimeout(() => void loadData(), 1000);
       }
     };
 
@@ -174,6 +188,7 @@ export function Frame({ children }: FrameProps): React.ReactElement {
 
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, [client, projectsResult.data]);
 
@@ -183,17 +198,59 @@ export function Frame({ children }: FrameProps): React.ReactElement {
   useSoundCues({ inboxCount, runsByProject });
 
   const isOnline = isDaemonHealthy(healthResult.data?.status) && healthResult.status === 'ready';
-  const daemonOffline = healthResult.status === 'error' || (!isOnline && healthResult.status !== 'loading');
+  const daemonOffline =
+    healthResult.status === 'error' || (!isOnline && healthResult.status !== 'loading');
 
   const retryAction = useAction('frame.daemon.retry', async () => {
     let activeClient = client;
-    if (!activeClient && reloadClient) {
-      activeClient = await reloadClient();
+
+    // Detect Tauri runtime cleanly
+    const isTauri =
+      typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+    if (isTauri) {
+      // In Tauri: if no client OR health fails, invoke retry_daemon first
+      let needsRetryDaemon = !activeClient;
+      if (activeClient) {
+        try {
+          const health = await activeClient.health();
+          if (!health || !health.status || !isDaemonHealthy(health.status)) {
+            needsRetryDaemon = true;
+          }
+        } catch {
+          needsRetryDaemon = true;
+        }
+      }
+
+      if (needsRetryDaemon) {
+        try {
+          await invoke('retry_daemon');
+        } catch (err) {
+          // retry_daemon rejected - surface exact shell reason
+          const msg = err instanceof Error ? err.message : String(err);
+          // Ensure health reloads so banner reflects latest state
+          healthResult.reload();
+          throw new Error(msg);
+        }
+      }
+
+      // Reload client to pick up updated daemon_url/daemon_ws_url/daemon_token
+      if (reloadClient) {
+        activeClient = await reloadClient();
+      }
+    } else {
+      // Non-Tauri / browser: just reload client if needed
+      if (!activeClient && reloadClient) {
+        activeClient = await reloadClient();
+      }
     }
+
     if (!activeClient) {
       healthResult.reload();
       throw new Error(t('frame.daemon_offline'));
     }
+
+    // Verify daemon is healthy
     await activeClient.health();
     healthResult.reload();
     projectsResult.reload();
@@ -285,22 +342,13 @@ export function Frame({ children }: FrameProps): React.ReactElement {
   };
 
   const inboxAriaLabel =
-    inboxCount > 0
-      ? t('frame.inbox_pending', { count: inboxCount })
-      : t('frame.inbox_label');
+    inboxCount > 0 ? t('frame.inbox_pending', { count: inboxCount }) : t('frame.inbox_label');
 
   const brandElement = useMemo(
     () => (
       <div className="v3-frame-brand">
-        <svg
-          viewBox="0 0 24 24"
-          className="v3-frame-brand-hex"
-          aria-hidden="true"
-        >
-          <path
-            d="M12 2l8.66 5v10L12 22l-8.66-5V7z"
-            fill="var(--w-primary)"
-          />
+        <svg viewBox="0 0 24 24" className="v3-frame-brand-hex" aria-hidden="true">
+          <path d="M12 2l8.66 5v10L12 22l-8.66-5V7z" fill="var(--w-primary)" />
           <circle cx="12" cy="12" r="3.5" fill="var(--w-on-primary)" />
         </svg>
         <span>{t('common.app_name')}</span>
@@ -331,8 +379,9 @@ export function Frame({ children }: FrameProps): React.ReactElement {
           aria-checked={mode === 'simple'}
           tabIndex={mode === 'simple' ? 0 : -1}
           data-action="frame.mode.simple"
-          onClick={() => handleSwitchMode('simple')}
-          onKeyDown={(e) => handleModeKeyDown(e, 'simple')}
+          {...radioActivation(() => handleSwitchMode('simple'), {
+            onKeyDown: (e) => handleModeKeyDown(e, 'simple'),
+          })}
           className={`w-segmented__item ${mode === 'simple' ? 'w-segmented__item--selected' : ''}`.trim()}
           style={{
             display: 'inline-flex',
@@ -346,9 +395,7 @@ export function Frame({ children }: FrameProps): React.ReactElement {
             fontSize: 'var(--w-font-size-sm)',
             lineHeight: 'var(--w-line-height-sm)',
             fontWeight:
-              mode === 'simple'
-                ? 'var(--w-font-weight-medium)'
-                : 'var(--w-font-weight-regular)',
+              mode === 'simple' ? 'var(--w-font-weight-medium)' : 'var(--w-font-weight-regular)',
             backgroundColor: mode === 'simple' ? 'var(--w-surface)' : 'transparent',
             color: mode === 'simple' ? 'var(--w-text)' : 'var(--w-text-muted)',
             boxShadow: mode === 'simple' ? 'var(--w-shadow-1)' : 'none',
@@ -365,8 +412,9 @@ export function Frame({ children }: FrameProps): React.ReactElement {
           aria-checked={mode === 'factory'}
           tabIndex={mode === 'factory' ? 0 : -1}
           data-action="frame.mode.factory"
-          onClick={() => handleSwitchMode('factory')}
-          onKeyDown={(e) => handleModeKeyDown(e, 'factory')}
+          {...radioActivation(() => handleSwitchMode('factory'), {
+            onKeyDown: (e) => handleModeKeyDown(e, 'factory'),
+          })}
           className={`w-segmented__item ${mode === 'factory' ? 'w-segmented__item--selected' : ''}`.trim()}
           style={{
             display: 'inline-flex',
@@ -380,9 +428,7 @@ export function Frame({ children }: FrameProps): React.ReactElement {
             fontSize: 'var(--w-font-size-sm)',
             lineHeight: 'var(--w-line-height-sm)',
             fontWeight:
-              mode === 'factory'
-                ? 'var(--w-font-weight-medium)'
-                : 'var(--w-font-weight-regular)',
+              mode === 'factory' ? 'var(--w-font-weight-medium)' : 'var(--w-font-weight-regular)',
             backgroundColor: mode === 'factory' ? 'var(--w-surface)' : 'transparent',
             color: mode === 'factory' ? 'var(--w-text)' : 'var(--w-text-muted)',
             boxShadow: mode === 'factory' ? 'var(--w-shadow-1)' : 'none',
@@ -399,8 +445,9 @@ export function Frame({ children }: FrameProps): React.ReactElement {
           aria-checked={mode === 'developers'}
           tabIndex={mode === 'developers' ? 0 : -1}
           data-action="frame.mode.advanced"
-          onClick={() => handleSwitchMode('developers')}
-          onKeyDown={(e) => handleModeKeyDown(e, 'developers')}
+          {...radioActivation(() => handleSwitchMode('developers'), {
+            onKeyDown: (e) => handleModeKeyDown(e, 'developers'),
+          })}
           className={`w-segmented__item ${mode === 'developers' ? 'w-segmented__item--selected' : ''}`.trim()}
           style={{
             display: 'inline-flex',
@@ -437,6 +484,7 @@ export function Frame({ children }: FrameProps): React.ReactElement {
       currentProjectId={params.projectId}
       projects={projectsResult.data ?? []}
       runsByProject={runsByProject}
+      waitingRunIds={waitingRunIds}
       onSelectProject={handleSelectProject}
       onNewProject={handleNewProject}
     />

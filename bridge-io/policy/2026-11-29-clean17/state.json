@@ -1,0 +1,103 @@
+{
+  "schema": "warsha-run/v1",
+  "run_id": "2026-11-29-clean17",
+  "task": "CLEAN-17: cause-agnostic geometric radio fallback + opt-in pointer trace for Windows WebView2 real-click failures. No runtime source edits, no merges, no publication. Evidence-only task: reconstruct retrospective evidence from finished lead logs, commit marker, and Judge report.",
+  "phase": "accept",
+  "seq": 1,
+  "updated_at": "2026-11-29T16:30:20+04:00",
+  "roles": {
+    "planner": "lead",
+    "implementer": "Coding attempt-f627d0b9",
+    "reviewer": "Judge attempt-65fe4580",
+    "verifier": "lead"
+  },
+  "scope": {
+    "allowed_files": [
+      "bridge-io/policy/2026-11-29-clean17/**",
+      "PROGRESS.md"
+    ],
+    "out_of_scope": [
+      "main",
+      "integration",
+      "onboarding",
+      "other worktrees"
+    ]
+  },
+  "worktree": {
+    "path": ".agents/worktrees/clean17-win",
+    "branch": "r-next/clean17-win",
+    "base_commit": "bf4bd00",
+    "mode": "git-worktree"
+  },
+  "plan": {
+    "steps": [
+      "Read AGENTS.md, ENGINEERING_POLICY.md, PLAN.md, PROGRESS.md, DECISIONS.md",
+      "Copy raw logs from /home/moe/tools/clean17-final-a7266ce/logs to gates/",
+      "Copy Judge report to review.md",
+      "Generate git format-patch bf4bd00..a7266ce to diff/",
+      "Build state.json warsha-run/v1 plus checkpoint",
+      "Build acceptance.json command/exit/commit/time per gate",
+      "Build verdict.json",
+      "Update PROGRESS.md with CLEAN-17 top entry superseding initial snapshot",
+      "Run exact checks: node scripts/check-engineering-policy.mjs and git diff --check",
+      "Commit only PROGRESS.md and new evidence directory"
+    ],
+    "acceptance_gates": [
+      {
+        "id": "G1",
+        "check": "node scripts/check-engineering-policy.mjs",
+        "expect": "exit 0"
+      },
+      {
+        "id": "G2",
+        "check": "git diff --check",
+        "expect": "exit 0"
+      },
+      {
+        "id": "G3",
+        "check": "pnpm --dir packages/ui exec vitest run src/v3/primitives",
+        "expect": "exit 0, 106 tests passed"
+      },
+      {
+        "id": "G4",
+        "check": "pnpm --dir apps/desktop exec vitest run src/v3/components/PointerTracePanel.test.tsx",
+        "expect": "exit 0, 6 tests passed"
+      },
+      {
+        "id": "G5",
+        "check": "node scripts/check-arch.mjs",
+        "expect": "exit 0, 5 rules 0 violations"
+      }
+    ]
+  },
+  "repair": {
+    "iteration": 0,
+    "max_repair_iterations": 3,
+    "open_findings": []
+  },
+  "blocker": null,
+  "evidence": {
+    "dir": "bridge-io/policy/2026-11-29-clean17",
+    "gates": ["G1", "G2", "G3", "G4", "G5"],
+    "logs": [
+      "fmt.log", "fmt.exit", "fmt.command",
+      "clippy.log", "clippy.exit", "clippy.command",
+      "tests.log", "tests.exit", "tests.command",
+      "shell_fmt.log", "shell_fmt.exit", "shell_fmt.command",
+      "shell_clippy.log", "shell_clippy.exit", "shell_clippy.command",
+      "shell_tests.log", "shell_tests.exit", "shell_tests.command",
+      "arch.log", "arch.exit", "arch.command",
+      "build.log", "build.exit", "build.command",
+      "i18n.log", "i18n.exit", "i18n.command",
+      "client.log", "client.exit", "client.command",
+      "desktop.log", "desktop.exit", "desktop.command",
+      "ui.log", "ui.exit", "ui.command",
+      "ui_eslint.log", "ui_eslint.exit", "ui_eslint.command",
+      "ui_typecheck.log", "ui_typecheck.exit", "ui_typecheck.command",
+      "tsc.log", "tsc.exit", "tsc.command",
+      "eslint.log", "eslint.exit", "eslint.command",
+      "policy.log", "policy.exit", "policy.command",
+      "diff.log", "diff.exit", "diff.command"
+    ]
+  }
+}

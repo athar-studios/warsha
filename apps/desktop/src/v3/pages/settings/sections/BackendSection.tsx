@@ -13,6 +13,7 @@ import {
   EmptyState,
   IconCode,
   IconDownload,
+  radioActivation,
   Select,
   SettingsSection,
   Skeleton,
@@ -246,9 +247,9 @@ export function BackendSection(): React.ReactElement {
                     data-action="settings.backend.kind.set"
                     data-value={k}
                     className="v3-settings-segmented-item"
-                    onClick={() => {
+                    {...radioActivation(() => {
                       void setKindAction.run(k);
-                    }}
+                    })}
                   >
                     {t(`settings.backend.kind.${k}`)}
                   </button>

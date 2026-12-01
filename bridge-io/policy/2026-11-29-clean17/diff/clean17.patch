@@ -1,0 +1,1598 @@
+From 9fa0971795af81ddef5919173e226c8714356c13 Mon Sep 17 00:00:00 2001
+From: Sim <sim@local>
+Date: Sun, 29 Nov 2026 15:50:54 +0400
+Subject: [PATCH 1/3] feat(ui): geometric radio fallback
+
+---
+ .../ui/src/v3/primitives/radioActivation.ts   |  32 ++
+ .../radioGeometry.integration.test.tsx        | 110 +++++++
+ .../src/v3/primitives/radioGeometry.test.tsx  | 287 ++++++++++++++++++
+ .../ui/src/v3/primitives/radioGeometry.ts     | 112 +++++++
+ 4 files changed, 541 insertions(+)
+ create mode 100644 packages/ui/src/v3/primitives/radioGeometry.integration.test.tsx
+ create mode 100644 packages/ui/src/v3/primitives/radioGeometry.test.tsx
+ create mode 100644 packages/ui/src/v3/primitives/radioGeometry.ts
+
+diff --git a/packages/ui/src/v3/primitives/radioActivation.ts b/packages/ui/src/v3/primitives/radioActivation.ts
+index 9993864..0237b80 100644
+--- a/packages/ui/src/v3/primitives/radioActivation.ts
++++ b/packages/ui/src/v3/primitives/radioActivation.ts
+@@ -11,6 +11,8 @@
+ 
+ import type React from 'react';
+ 
++import { traceRadioActivation } from './pointerTrace';
++
+ /** A mouse click always carries `detail >= 1`; keyboard/AT-synthesised clicks carry 0 and need a time window. */
+ const SYNTHETIC_CLICK_WINDOW_MS = 1500;
+ 
+@@ -37,6 +39,31 @@ export interface RadioActivationProps<E extends HTMLElement = HTMLElement> {
+  */
+ const handledAt = new WeakMap<EventTarget, number>();
+ 
++/** The radio a geometric fallback (./radioGeometry) is clicking right now; lets the trace label that activation. */
++let geometryTarget: EventTarget | null = null;
++
++/**
++ * CLEAN-17 hook for the geometric fallback: activate `radio` once through its own React `onClick` (so exactly one
++ * `onChange` runs, through the same path as a normal click), then record it in the `handledAt` flow so a real
++ * click that later reaches the radio for the same physical gesture is swallowed like any other follow-up click.
++ */
++export function activateRadioViaGeometry(radio: HTMLElement): void {
++  // A stale flag from an earlier click-less pointerdown must not swallow this activation.
++  handledAt.delete(radio);
++  geometryTarget = radio;
++  try {
++    radio.click();
++  } finally {
++    geometryTarget = null;
++  }
++  handledAt.set(radio, Date.now());
++}
++
++/** Drops the "gesture already handled" flag of `radio` (the fallback calls this when the next gesture starts). */
++export function forgetRadioGesture(radio: EventTarget): void {
++  handledAt.delete(radio);
++}
++
+ export function radioActivation<E extends HTMLElement = HTMLElement>(
+   onActivate: () => void,
+   options: RadioActivationOptions<E> = {}
+@@ -49,6 +76,7 @@ export function radioActivation<E extends HTMLElement = HTMLElement>(
+       // Primary button only: right/middle presses (and the 0 of touch/pen contact) — `button === 0`.
+       if (event.button !== 0) return;
+       handledAt.set(event.currentTarget, Date.now());
++      traceRadioActivation('pointerdown', event.currentTarget);
+       onActivate();
+     },
+     onClick: (event) => {
+@@ -61,6 +89,10 @@ export function radioActivation<E extends HTMLElement = HTMLElement>(
+         // (`detail === 0`) is only the follow-up inside a short window.
+         if (event.detail > 0 || Date.now() - at <= SYNTHETIC_CLICK_WINDOW_MS) return;
+       }
++      traceRadioActivation(
++        geometryTarget === event.currentTarget ? 'geometry' : 'click',
++        event.currentTarget
++      );
+       onActivate();
+     },
+     onKeyDown: (event) => {
+diff --git a/packages/ui/src/v3/primitives/radioGeometry.integration.test.tsx b/packages/ui/src/v3/primitives/radioGeometry.integration.test.tsx
+new file mode 100644
+index 0000000..a789b6f
+--- /dev/null
++++ b/packages/ui/src/v3/primitives/radioGeometry.integration.test.tsx
+@@ -0,0 +1,110 @@
++// CLEAN-17 integration: real Segmented + radioActivation + geometric fallback — one onChange per gesture.
++import { fireEvent, render, screen } from '@testing-library/react';
++import React, { useState } from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++import { Segmented } from './Segmented';
++import {
++  __setRadioGeometryAllowUntrustedForTests,
++  useRadioGeometryFallback,
++} from './radioGeometry';
++
++const OPTIONS = [
++  { value: 'one', label: 'One' },
++  { value: 'two', label: 'Two' },
++  { value: 'three', label: 'Three' },
++];
++const originalRect = Element.prototype.getBoundingClientRect;
++const originalEfp = document.elementsFromPoint;
++
++function App({ onChange }: { onChange: (v: string) => void }): React.ReactElement {
++  useRadioGeometryFallback();
++  const [value, setValue] = useState('one');
++  return (
++    <div>
++      <Segmented
++        options={OPTIONS}
++        value={value}
++        onChange={(v) => {
++          onChange(v);
++          setValue(v);
++        }}
++      />
++      <div data-testid="overlay" />
++    </div>
++  );
++}
++
++function radio(name: string): HTMLElement {
++  return screen.getByRole('radio', { name });
++}
++
++describe('Segmented + radioActivation + geometric fallback (CLEAN-17)', () => {
++  beforeEach(() => {
++    __setRadioGeometryAllowUntrustedForTests(true);
++  });
++  afterEach(() => {
++    __setRadioGeometryAllowUntrustedForTests(false);
++    Element.prototype.getBoundingClientRect = originalRect;
++    if (originalEfp) document.elementsFromPoint = originalEfp;
++    else Reflect.deleteProperty(document, 'elementsFromPoint');
++  });
++
++  it('a normal real-order click (pointerdown, pointerup, click) fires onChange once', () => {
++    const onChange = vi.fn();
++    render(<App onChange={onChange} />);
++    const two = radio('Two');
++    fireEvent.pointerDown(two, { button: 0, clientX: 5, clientY: 5 });
++    fireEvent.pointerUp(two, { button: 0 });
++    fireEvent.click(two, { detail: 1 });
++    expect(onChange.mock.calls).toEqual([['two']]);
++    expect(two).toHaveAttribute('aria-checked', 'true');
++  });
++
++  it('an overlay-covered click fires onChange once, even when the real click lands on the overlay or the radio', () => {
++    const onChange = vi.fn();
++    render(<App onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const three = radio('Three');
++    Element.prototype.getBoundingClientRect = function rect(this: Element): DOMRect {
++      return this === three ? new DOMRect(10, 10, 80, 30) : new DOMRect(0, 0, 0, 0);
++    };
++    document.elementsFromPoint = () => [overlay, three];
++
++    fireEvent.pointerDown(overlay, { button: 0, clientX: 50, clientY: 25 });
++    fireEvent.pointerUp(overlay, { button: 0 });
++    fireEvent.click(overlay, { detail: 1 });
++    fireEvent.click(three, { detail: 1 });
++    expect(onChange.mock.calls).toEqual([['three']]);
++    expect(three).toHaveAttribute('aria-checked', 'true');
++  });
++
++  it('keyboard Enter, Space and arrows still work, one onChange each', () => {
++    const onChange = vi.fn();
++    render(<App onChange={onChange} />);
++    const one = radio('One');
++    one.focus();
++
++    fireEvent.keyDown(one, { key: 'ArrowRight' });
++    expect(onChange.mock.calls).toEqual([['two']]);
++
++    const two = radio('Two');
++    fireEvent.keyDown(two, { key: 'Enter' });
++    fireEvent.keyDown(two, { key: ' ' });
++    expect(onChange.mock.calls).toEqual([['two'], ['two'], ['two']]);
++
++    fireEvent.keyDown(two, { key: 'ArrowLeft' });
++    expect(onChange).toHaveBeenLastCalledWith('one');
++    expect(onChange).toHaveBeenCalledTimes(4);
++  });
++
++  it('a keyboard-synthesised click right after a click-less pointerdown is still honoured', () => {
++    const onChange = vi.fn();
++    render(<App onChange={onChange} />);
++    const two = radio('Two');
++    fireEvent.pointerDown(two, { button: 0 });
++    fireEvent.keyDown(two, { key: 'Enter' });
++    fireEvent.click(two, { detail: 0 });
++    expect(onChange).toHaveBeenCalledTimes(3);
++  });
++});
+diff --git a/packages/ui/src/v3/primitives/radioGeometry.test.tsx b/packages/ui/src/v3/primitives/radioGeometry.test.tsx
+new file mode 100644
+index 0000000..393e8a1
+--- /dev/null
++++ b/packages/ui/src/v3/primitives/radioGeometry.test.tsx
+@@ -0,0 +1,287 @@
++import { act, fireEvent, render, screen } from '@testing-library/react';
++import React from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++import { Segmented } from './Segmented';
++import {
++  __setRadioGeometryAllowUntrustedForTests,
++  installRadioGeometryFallback,
++} from './radioGeometry';
++
++const RADIO_RECT = new DOMRect(100, 100, 100, 40);
++const ZERO_RECT = new DOMRect(0, 0, 0, 0);
++
++const originalRect = Element.prototype.getBoundingClientRect;
++type ElementsFromPoint = typeof document.elementsFromPoint;
++let originalEfp: ElementsFromPoint | undefined;
++let uninstall: () => void;
++
++const OPTIONS = [
++  { value: 'a', label: 'A' },
++  { value: 'b', label: 'B' },
++];
++
++/** Radio `b` gets RADIO_RECT; `elementsFromPoint` answers with the given stack (top first). */
++function stage(stack: () => Element[]): void {
++  Element.prototype.getBoundingClientRect = function rect(this: Element): DOMRect {
++    return this.getAttribute('data-testid') === 'radio-b' ? RADIO_RECT : ZERO_RECT;
++  };
++  document.elementsFromPoint = () => stack();
++}
++
++function Harness({
++  onChange,
++  disabled = false,
++  overlayRole,
++}: {
++  onChange: (v: string) => void;
++  disabled?: boolean;
++  overlayRole?: string;
++}): React.ReactElement {
++  return (
++    <div>
++      <Segmented
++        options={[OPTIONS[0], { ...OPTIONS[1], disabled }]}
++        value="a"
++        onChange={onChange}
++      />
++      <div data-testid="overlay" role={overlayRole} />
++    </div>
++  );
++}
++
++function radioB(): HTMLElement {
++  const el = screen.getAllByRole('radio').find((r) => r.textContent === 'B');
++  if (!el) throw new Error('radio B missing');
++  el.setAttribute('data-testid', 'radio-b');
++  return el;
++}
++
++function down(target: Element, init: PointerEventInit = {}): void {
++  fireEvent.pointerDown(target, { button: 0, clientX: 150, clientY: 120, ...init });
++}
++
++describe('radioGeometry fallback (CLEAN-17)', () => {
++  beforeEach(() => {
++    originalEfp = document.elementsFromPoint;
++    __setRadioGeometryAllowUntrustedForTests(true);
++    uninstall = installRadioGeometryFallback();
++  });
++
++  afterEach(() => {
++    uninstall();
++    __setRadioGeometryAllowUntrustedForTests(false);
++    Element.prototype.getBoundingClientRect = originalRect;
++    if (originalEfp) document.elementsFromPoint = originalEfp;
++    else Reflect.deleteProperty(document, 'elementsFromPoint');
++  });
++
++  it('activates a radio hidden under an overlay exactly once, and swallows the follow-up real click', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    down(overlay);
++    expect(onChange).toHaveBeenCalledTimes(1);
++    expect(onChange).toHaveBeenCalledWith('b');
++
++    fireEvent.pointerUp(overlay, { button: 0 });
++    fireEvent.click(radio, { detail: 1 });
++    expect(onChange).toHaveBeenCalledTimes(1);
++    fireEvent.click(overlay, { detail: 1 });
++    expect(onChange).toHaveBeenCalledTimes(1);
++  });
++
++  it('a later gesture on the same radio works again', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    down(overlay);
++    down(overlay);
++    expect(onChange).toHaveBeenCalledTimes(2);
++  });
++
++  it('does nothing when the target already is the radio (one activation, from radioActivation)', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const radio = radioB();
++    stage(() => [radio]);
++
++    down(radio);
++    expect(onChange).toHaveBeenCalledTimes(1);
++    fireEvent.click(radio, { detail: 1 });
++    expect(onChange).toHaveBeenCalledTimes(1);
++  });
++
++  it('leaves a press on the radio label to radioActivation (one activation, none from the fallback)', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const radio = radioB();
++    stage(() => [radio]);
++    const label = radio.querySelector('span');
++    if (!label) throw new Error('label span missing');
++
++    down(label);
++    expect(onChange).toHaveBeenCalledTimes(1);
++    fireEvent.click(label, { detail: 1 });
++    expect(onChange).toHaveBeenCalledTimes(1);
++  });
++
++  it('does not activate when a dialog legitimately covers the point', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} overlayRole="dialog" />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    down(overlay);
++    expect(onChange).not.toHaveBeenCalled();
++  });
++
++  it.each(['menu', 'listbox', 'alertdialog'])('does not activate under role=%s', (role) => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} overlayRole={role} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    down(overlay);
++    expect(onChange).not.toHaveBeenCalled();
++  });
++
++  it('does not activate under a toast container or an explicit ignore marker', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    overlay.className = 'w-toast-container';
++    down(overlay);
++    overlay.className = '';
++    overlay.setAttribute('data-radio-geometry', 'ignore');
++    down(overlay);
++    expect(onChange).not.toHaveBeenCalled();
++  });
++
++  it('does not activate a radio that sits outside an open aria-modal', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    const modal = document.createElement('div');
++    modal.setAttribute('aria-modal', 'true');
++    document.body.appendChild(modal);
++    stage(() => [overlay, radio]);
++
++    try {
++      down(overlay);
++      expect(onChange).not.toHaveBeenCalled();
++    } finally {
++      modal.remove();
++    }
++  });
++
++  it('ignores a disabled radio', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} disabled />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    down(overlay);
++    expect(onChange).not.toHaveBeenCalled();
++  });
++
++  it('ignores an aria-hidden / inert radio', () => {
++    const onChange = vi.fn();
++    const { container } = render(<Harness onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    container.setAttribute('aria-hidden', 'true');
++    down(overlay);
++    container.removeAttribute('aria-hidden');
++    container.setAttribute('inert', '');
++    down(overlay);
++    expect(onChange).not.toHaveBeenCalled();
++  });
++
++  it('ignores a radio with a zero-size rect or a point outside the rect', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    down(overlay, { clientX: 500, clientY: 500 });
++    expect(onChange).not.toHaveBeenCalled();
++
++    Element.prototype.getBoundingClientRect = () => ZERO_RECT;
++    down(overlay);
++    expect(onChange).not.toHaveBeenCalled();
++  });
++
++  it('ignores text inputs as the target', () => {
++    const onChange = vi.fn();
++    render(
++      <div>
++        <Harness onChange={onChange} />
++        <input data-testid="field" />
++      </div>
++    );
++    const radio = radioB();
++    const field = screen.getByTestId('field');
++    stage(() => [field, radio]);
++
++    down(field);
++    expect(onChange).not.toHaveBeenCalled();
++  });
++
++  it('ignores untrusted events unless a test opts in', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    __setRadioGeometryAllowUntrustedForTests(false);
++    down(overlay);
++    expect(onChange).not.toHaveBeenCalled();
++
++    __setRadioGeometryAllowUntrustedForTests(true);
++    down(overlay);
++    expect(onChange).toHaveBeenCalledTimes(1);
++  });
++
++  it('ignores the right and middle buttons', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    down(overlay, { button: 2 });
++    down(overlay, { button: 1 });
++    expect(onChange).not.toHaveBeenCalled();
++  });
++
++  it('does nothing after cleanup', () => {
++    const onChange = vi.fn();
++    render(<Harness onChange={onChange} />);
++    const overlay = screen.getByTestId('overlay');
++    const radio = radioB();
++    stage(() => [overlay, radio]);
++
++    act(() => uninstall());
++    down(overlay);
++    expect(onChange).not.toHaveBeenCalled();
++    uninstall = installRadioGeometryFallback();
++  });
++});
+diff --git a/packages/ui/src/v3/primitives/radioGeometry.ts b/packages/ui/src/v3/primitives/radioGeometry.ts
+new file mode 100644
+index 0000000..7d88f9f
+--- /dev/null
++++ b/packages/ui/src/v3/primitives/radioGeometry.ts
+@@ -0,0 +1,112 @@
++// packages/ui/src/v3/primitives/radioGeometry.ts — CLEAN-17: cause-agnostic geometric fallback for radio buttons.
++//
++// Owner hands-on reports on Windows WebView2: real dead-centre mouse clicks on some `role="radio"` buttons
++// (home source picker, Settings language EN->AR) do nothing, while the keyboard works and the same code passes in
++// Chromium and native WebKitGTK. The cause is UNCONFIRMED. Either the pointer events never reach the button
++// (something else is the hit target) or they reach it and the state is reverted. This module covers the first
++// family without claiming it is the cause: a capture-phase `pointerdown` whose target is NOT a radio, but whose
++// point lies inside the client rect of exactly one enabled, visible radio that nothing legitimate covers, activates
++// that radio through its own `.click()` — React's `onClick` then runs `radioActivation`, so exactly one `onChange`
++// per physical gesture. The radio is recorded in the `radioActivation` handled flow so a real click that still
++// reaches it afterwards is swallowed. Evidence for the owner's retest comes from ./pointerTrace, not from here.
++
++import { useEffect } from 'react';
++
++import { activateRadioViaGeometry, forgetRadioGesture } from './radioActivation';
++
++/** A top element inside one of these is a legitimate cover (dialog, menu, popover, listbox, toast, opt-out). */
++const LEGITIMATE_COVER =
++  '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="tooltip"],[aria-modal="true"],' +
++  '[popover],.w-toast-container,[data-radio-geometry="ignore"]';
++const TEXT_ENTRY = 'input,textarea,select,[contenteditable=""],[contenteditable="true"]';
++const UNAVAILABLE = '[inert],[aria-hidden="true"]';
++const RADIO_SELECTOR = 'button[role="radio"]';
++
++let allowUntrusted = false;
++
++/** Test-only: synthetic (`isTrusted === false`) pointer events are ignored unless a test opts in. */
++export function __setRadioGeometryAllowUntrustedForTests(allow: boolean): void {
++  allowUntrusted = allow;
++}
++
++function isUsable(radio: HTMLButtonElement): boolean {
++  if (radio.disabled || radio.getAttribute('aria-disabled') === 'true') return false;
++  if (radio.closest(UNAVAILABLE) !== null) return false;
++  return true;
++}
++
++function containsPoint(rect: DOMRect, x: number, y: number): boolean {
++  return (
++    rect.width > 0 &&
++    rect.height > 0 &&
++    x >= rect.left &&
++    x <= rect.right &&
++    y >= rect.top &&
++    y <= rect.bottom
++  );
++}
++
++/** The single usable radio whose rect holds the point; `null` when there is none or the match is ambiguous. */
++function radioUnderPoint(x: number, y: number): HTMLButtonElement | null {
++  let found: HTMLButtonElement | null = null;
++  for (const radio of document.querySelectorAll<HTMLButtonElement>(RADIO_SELECTOR)) {
++    if (!containsPoint(radio.getBoundingClientRect(), x, y)) continue;
++    if (!isUsable(radio)) continue;
++    if (getComputedStyle(radio).visibility === 'hidden') continue;
++    if (found !== null) return null;
++    found = radio;
++  }
++  return found;
++}
++
++let lastGeometryRadio: HTMLElement | null = null;
++
++function onPointerDown(event: PointerEvent): void {
++  // A new gesture starts: the previous fallback activation can no longer have a follow-up click.
++  if (lastGeometryRadio !== null) {
++    forgetRadioGesture(lastGeometryRadio);
++    lastGeometryRadio = null;
++  }
++  if (event.button !== 0) return;
++  if (!event.isTrusted && !allowUntrusted) return;
++  const target = event.target;
++  if (!(target instanceof Element)) return;
++  // Cheap exit: the pointer is already on a radio (or inside one) — `radioActivation` owns that case.
++  if (target.closest('[role="radio"]') !== null) return;
++  if (target.closest(TEXT_ENTRY) !== null) return;
++
++  const radio = radioUnderPoint(event.clientX, event.clientY);
++  if (radio === null) return;
++  // Target is an ancestor/descendant of the radio: nothing is covering it, the browser's own hit test decided.
++  if (target.contains(radio) || radio.contains(target)) return;
++
++  // An open modal covers everything outside itself on purpose (its scrim is not inside role="dialog").
++  const modal = document.querySelector('[aria-modal="true"]');
++  if (modal !== null && !modal.contains(radio)) return;
++
++  const stack =
++    typeof document.elementsFromPoint === 'function'
++      ? document.elementsFromPoint(event.clientX, event.clientY)
++      : [];
++  const top = stack[0] ?? target;
++  const cover = top.closest(LEGITIMATE_COVER);
++  // A cover that holds the radio itself (a radio inside a dialog) is not a cover over it.
++  if (cover !== null && !cover.contains(radio)) return;
++
++  lastGeometryRadio = radio;
++  activateRadioViaGeometry(radio);
++}
++
++/** Installs the document-level capture listener; returns its cleanup. Install it once per app. */
++export function installRadioGeometryFallback(): () => void {
++  document.addEventListener('pointerdown', onPointerDown, true);
++  return () => {
++    document.removeEventListener('pointerdown', onPointerDown, true);
++    lastGeometryRadio = null;
++  };
++}
++
++/** Mount once at the top of an app (apps/desktop: `V3App`). */
++export function useRadioGeometryFallback(): void {
++  useEffect(() => installRadioGeometryFallback(), []);
++}
+-- 
+2.53.0
+
+
+From 007f49f6fa9082b9727d85215f9d91e18b1db66b Mon Sep 17 00:00:00 2001
+From: Sim <sim@local>
+Date: Sun, 29 Nov 2026 15:50:54 +0400
+Subject: [PATCH 2/3] feat(ui): opt-in pointer trace
+
+---
+ apps/desktop/src/v3/app/V3App.tsx             |   5 +
+ .../v3/components/PointerTracePanel.test.tsx  | 118 ++++++
+ .../src/v3/components/PointerTracePanel.tsx   | 118 ++++++
+ packages/i18n/src/v3/ar/debug.ts              |   9 +
+ packages/i18n/src/v3/en/debug.ts              |   9 +
+ packages/i18n/src/v3/index.ts                 |   4 +
+ packages/ui/src/v3/primitives/index.ts        |   2 +
+ .../src/v3/primitives/pointerTrace.test.tsx   | 212 +++++++++++
+ packages/ui/src/v3/primitives/pointerTrace.ts | 338 ++++++++++++++++++
+ 9 files changed, 815 insertions(+)
+ create mode 100644 apps/desktop/src/v3/components/PointerTracePanel.test.tsx
+ create mode 100644 apps/desktop/src/v3/components/PointerTracePanel.tsx
+ create mode 100644 packages/i18n/src/v3/ar/debug.ts
+ create mode 100644 packages/i18n/src/v3/en/debug.ts
+ create mode 100644 packages/ui/src/v3/primitives/pointerTrace.test.tsx
+ create mode 100644 packages/ui/src/v3/primitives/pointerTrace.ts
+
+diff --git a/apps/desktop/src/v3/app/V3App.tsx b/apps/desktop/src/v3/app/V3App.tsx
+index d21ddfa..e7e13e6 100644
+--- a/apps/desktop/src/v3/app/V3App.tsx
++++ b/apps/desktop/src/v3/app/V3App.tsx
+@@ -1,9 +1,11 @@
+ import { invoke } from '@tauri-apps/api/core';
+ import type { WarshaClient } from '@warsha/client';
+ import { I18nProvider, useT } from '@warsha/i18n/v3';
++import { useRadioGeometryFallback } from '@warsha/ui/v3';
+ import '@warsha/ui/v3/fonts.css';
+ import React, { useEffect, useState } from 'react';
+ 
++import { PointerTracePanel } from '../components/PointerTracePanel';
+ import { Frame } from '../pages/frame/Frame';
+ import { RouteOutlet, RouterProvider } from '../router';
+ import { WebMcpBridge } from '../webmcp/WebMcpBridge';
+@@ -29,6 +31,8 @@ function V3AppInner({ initialRoute }: { initialRoute?: string }): React.ReactEle
+   const client = useClient();
+   const clientResolved = useClientResolved();
+   const t = useT();
++  // CLEAN-17: one document-level geometric radio fallback + the opt-in pointer trace, installed once for the app.
++  useRadioGeometryFallback();
+   const [startupRoute, setStartupRoute] = useState<string | null>(initialRoute ?? null);
+   const [startupError, setStartupError] = useState<StartupFailure | null>(null);
+ 
+@@ -70,6 +74,7 @@ function V3AppInner({ initialRoute }: { initialRoute?: string }): React.ReactEle
+   return (
+     <RouterProvider initialPath={startupRoute ?? '/'}>
+       <WebMcpBridge />
++      <PointerTracePanel />
+       <Frame>
+         {startupError !== null && (
+           <div className="v3-danger-banner" role="alert">
+diff --git a/apps/desktop/src/v3/components/PointerTracePanel.test.tsx b/apps/desktop/src/v3/components/PointerTracePanel.test.tsx
+new file mode 100644
+index 0000000..11265d5
+--- /dev/null
++++ b/apps/desktop/src/v3/components/PointerTracePanel.test.tsx
+@@ -0,0 +1,118 @@
++import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
++import { I18nProvider } from '@warsha/i18n/v3';
++import {
++  POINTER_TRACE_STORAGE_KEY,
++  __resetPointerTraceForTests,
++  getPointerTraceEntries,
++} from '@warsha/ui/v3';
++import React from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++import { PointerTracePanel } from './PointerTracePanel';
++
++function mount(locale: 'ar' | 'en') {
++  return render(
++    <I18nProvider initialLocale={locale}>
++      <button type="button" data-testid="app-button">
++        app
++      </button>
++      <PointerTracePanel />
++    </I18nProvider>
++  );
++}
++
++function hotkey(): void {
++  act(() => {
++    fireEvent.keyDown(document, {
++      key: 'P',
++      code: 'KeyP',
++      ctrlKey: true,
++      shiftKey: true,
++      altKey: true,
++    });
++  });
++}
++
++describe('PointerTracePanel (CLEAN-17)', () => {
++  beforeEach(() => {
++    window.localStorage.clear();
++    __resetPointerTraceForTests();
++  });
++  afterEach(() => {
++    __resetPointerTraceForTests();
++    window.localStorage.clear();
++  });
++
++  it('renders nothing and installs no recorder while off', () => {
++    mount('en');
++    expect(screen.queryByRole('status')).toBeNull();
++    fireEvent.pointerDown(screen.getByTestId('app-button'), { button: 0 });
++    expect(getPointerTraceEntries()).toHaveLength(0);
++  });
++
++  it('shows English strings after the hotkey, with a live event count', () => {
++    mount('en');
++    hotkey();
++    expect(screen.getByText('Pointer trace')).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
++    act(() => {
++      fireEvent.pointerDown(screen.getByTestId('app-button'), { button: 0 });
++    });
++    expect(screen.getByTestId('pointer-trace-count')).toHaveTextContent('1 events');
++    expect(window.localStorage.getItem(POINTER_TRACE_STORAGE_KEY)).toBe('1');
++  });
++
++  it('shows Arabic strings', () => {
++    mount('ar');
++    hotkey();
++    expect(screen.getByText('تتبّع المؤشّر')).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'نسخ' })).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'مسح' })).toBeInTheDocument();
++    expect(screen.getByTestId('pointer-trace-count')).toHaveTextContent('0 حدثًا');
++  });
++
++  it('the panel body ignores the pointer; only its buttons take it; its own clicks are not traced', () => {
++    mount('en');
++    hotkey();
++    const panel = document.querySelector<HTMLElement>('[data-pointer-trace-panel]');
++    expect(panel?.style.pointerEvents).toBe('none');
++    expect(screen.getByRole('button', { name: 'Copy' }).style.pointerEvents).toBe('auto');
++    expect(screen.getByRole('button', { name: 'Clear' }).style.pointerEvents).toBe('auto');
++    fireEvent.pointerDown(screen.getByRole('button', { name: 'Clear' }), { button: 0 });
++    expect(getPointerTraceEntries()).toHaveLength(0);
++  });
++
++  it('Copy writes the JSON to the clipboard; Clear empties the buffer', async () => {
++    const writeText = vi.fn().mockResolvedValue(undefined);
++    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
++    mount('en');
++    hotkey();
++    act(() => {
++      fireEvent.pointerDown(screen.getByTestId('app-button'), { button: 0 });
++    });
++    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
++    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
++    const parsed = JSON.parse(writeText.mock.calls[0][0] as string) as {
++      entries: { type: string }[];
++    };
++    expect(parsed.entries.some((e) => e.type === 'pointerdown')).toBe(true);
++    expect(await screen.findByText('Copied')).toBeInTheDocument();
++
++    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
++    expect(getPointerTraceEntries()).toHaveLength(0);
++  });
++
++  it('falls back to a readonly textarea when the clipboard is blocked', async () => {
++    Object.defineProperty(navigator, 'clipboard', {
++      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
++      configurable: true,
++    });
++    mount('en');
++    hotkey();
++    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
++    const area = await screen.findByRole('textbox');
++    expect(area).toHaveAttribute('readonly');
++    expect((area as HTMLTextAreaElement).value).toContain('"entries"');
++  });
++});
+diff --git a/apps/desktop/src/v3/components/PointerTracePanel.tsx b/apps/desktop/src/v3/components/PointerTracePanel.tsx
+new file mode 100644
+index 0000000..2b8f389
+--- /dev/null
++++ b/apps/desktop/src/v3/components/PointerTracePanel.tsx
+@@ -0,0 +1,118 @@
++// apps/desktop/src/v3/components/PointerTracePanel.tsx — CLEAN-17: panel for the opt-in pointer trace.
++//
++// Always mounted once (V3App) because mounting installs the Ctrl+Shift+Alt+P hotkey; it renders nothing while the
++// trace is off. When on it is a small fixed panel that never blocks the app: the body ignores the pointer, only
++// the Copy and Clear buttons (and the manual-copy textarea, when the clipboard is blocked) take it.
++
++import { useT } from '@warsha/i18n/v3';
++import {
++  clearPointerTrace,
++  copyPointerTrace,
++  serializePointerTrace,
++  usePointerTrace,
++} from '@warsha/ui/v3';
++import React, { useEffect, useRef, useState } from 'react';
++
++type CopyState = 'idle' | 'copied' | 'failed';
++
++const PANEL_STYLE: React.CSSProperties = {
++  position: 'fixed',
++  insetBlockEnd: 'var(--w-space-3)',
++  insetInlineStart: 'var(--w-space-3)',
++  zIndex: 'calc(var(--w-layer-toast) - 1)',
++  display: 'flex',
++  flexDirection: 'column',
++  gap: 'var(--w-space-2)',
++  maxInlineSize: 'calc(var(--w-space-10) * 5)',
++  padding: 'var(--w-space-2) var(--w-space-3)',
++  backgroundColor: 'var(--w-surface)',
++  color: 'var(--w-text)',
++  border: 'var(--w-border-width) solid var(--w-line-strong)',
++  borderRadius: 'var(--w-radius-md)',
++  boxShadow: 'var(--w-shadow-2)',
++  fontFamily: 'var(--w-font-sans)',
++  fontSize: 'var(--w-font-size-xs)',
++  pointerEvents: 'none',
++};
++
++const BUTTON_STYLE: React.CSSProperties = {
++  pointerEvents: 'auto',
++  paddingBlock: 'var(--w-space-1)',
++  paddingInline: 'var(--w-space-2)',
++  border: 'var(--w-border-width) solid var(--w-line-strong)',
++  borderRadius: 'var(--w-radius-sm)',
++  backgroundColor: 'var(--w-surface)',
++  color: 'var(--w-text)',
++  cursor: 'pointer',
++  font: 'inherit',
++};
++
++export function PointerTracePanel(): React.ReactElement | null {
++  const t = useT();
++  const { enabled, count } = usePointerTrace();
++  const [copyState, setCopyState] = useState<CopyState>('idle');
++  const [manualJson, setManualJson] = useState<string | null>(null);
++  const manualRef = useRef<HTMLTextAreaElement>(null);
++
++  useEffect(() => {
++    if (manualJson !== null) manualRef.current?.select();
++  }, [manualJson]);
++
++  if (!enabled) return null;
++
++  const onCopy = (): void => {
++    void copyPointerTrace().then((ok) => {
++      setCopyState(ok ? 'copied' : 'failed');
++      setManualJson(ok ? null : serializePointerTrace());
++    });
++  };
++
++  const onClear = (): void => {
++    clearPointerTrace();
++    setCopyState('idle');
++    setManualJson(null);
++  };
++
++  return (
++    <div data-pointer-trace-panel="" role="status" style={PANEL_STYLE}>
++      <strong>{t('debug.pointer_trace.title')}</strong>
++      <span>{t('debug.pointer_trace.hint')}</span>
++      <span data-testid="pointer-trace-count">{t('debug.pointer_trace.events', { count })}</span>
++      <div style={{ display: 'flex', gap: 'var(--w-space-2)', alignItems: 'center' }}>
++        <button
++          type="button"
++          data-action="pointer-trace-copy"
++          style={BUTTON_STYLE}
++          onClick={onCopy}
++        >
++          {t('debug.pointer_trace.copy')}
++        </button>
++        <button
++          type="button"
++          data-action="pointer-trace-clear"
++          style={BUTTON_STYLE}
++          onClick={onClear}
++        >
++          {t('debug.pointer_trace.clear')}
++        </button>
++        {copyState === 'copied' && <span>{t('debug.pointer_trace.copied')}</span>}
++      </div>
++      {copyState === 'failed' && <span>{t('debug.pointer_trace.copy_failed')}</span>}
++      {manualJson !== null && (
++        <textarea
++          ref={manualRef}
++          readOnly
++          dir="ltr"
++          rows={6}
++          value={manualJson}
++          aria-label={t('debug.pointer_trace.title')}
++          style={{
++            pointerEvents: 'auto',
++            fontFamily: 'var(--w-font-mono)',
++            fontSize: 'var(--w-font-size-xs)',
++          }}
++        />
++      )}
++    </div>
++  );
++}
+diff --git a/packages/i18n/src/v3/ar/debug.ts b/packages/i18n/src/v3/ar/debug.ts
+new file mode 100644
+index 0000000..40ff33c
+--- /dev/null
++++ b/packages/i18n/src/v3/ar/debug.ts
+@@ -0,0 +1,9 @@
++export default {
++  'debug.pointer_trace.title': 'تتبّع المؤشّر',
++  'debug.pointer_trace.copy': 'نسخ',
++  'debug.pointer_trace.clear': 'مسح',
++  'debug.pointer_trace.copied': 'تم النسخ',
++  'debug.pointer_trace.copy_failed': 'تعذّر النسخ — حدّد النص أدناه وانسخه يدويًا',
++  'debug.pointer_trace.events': '{count} حدثًا',
++  'debug.pointer_trace.hint': 'انقر على العنصر الذي لا يستجيب ثم اضغط «نسخ».',
++};
+diff --git a/packages/i18n/src/v3/en/debug.ts b/packages/i18n/src/v3/en/debug.ts
+new file mode 100644
+index 0000000..53a7304
+--- /dev/null
++++ b/packages/i18n/src/v3/en/debug.ts
+@@ -0,0 +1,9 @@
++export default {
++  'debug.pointer_trace.title': 'Pointer trace',
++  'debug.pointer_trace.copy': 'Copy',
++  'debug.pointer_trace.clear': 'Clear',
++  'debug.pointer_trace.copied': 'Copied',
++  'debug.pointer_trace.copy_failed': 'Copy blocked — select the text below and copy it manually',
++  'debug.pointer_trace.events': '{count} events',
++  'debug.pointer_trace.hint': 'Click the control that does not respond, then press Copy.',
++};
+diff --git a/packages/i18n/src/v3/index.ts b/packages/i18n/src/v3/index.ts
+index 18281d3..6ed76f1 100644
+--- a/packages/i18n/src/v3/index.ts
++++ b/packages/i18n/src/v3/index.ts
+@@ -3,6 +3,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
+ import arBench from './ar/bench';
+ import arCode from './ar/code';
+ import arCommon from './ar/common';
++import arDebug from './ar/debug';
+ import arDevelopers from './ar/developers';
+ import arFactory from './ar/factory';
+ import arFrame from './ar/frame';
+@@ -17,6 +18,7 @@ import arStartup from './ar/startup';
+ import enBench from './en/bench';
+ import enCode from './en/code';
+ import enCommon from './en/common';
++import enDebug from './en/debug';
+ import enDevelopers from './en/developers';
+ import enFactory from './en/factory';
+ import enFrame from './en/frame';
+@@ -49,6 +51,7 @@ export const arCatalog: Record<string, string> = {
+   ...arSecretary,
+   ...arSettings,
+   ...arStartup,
++  ...arDebug,
+ };
+ 
+ export const enCatalog: Record<string, string> = {
+@@ -66,6 +69,7 @@ export const enCatalog: Record<string, string> = {
+   ...enSecretary,
+   ...enSettings,
+   ...enStartup,
++  ...enDebug,
+ };
+ 
+ export const catalogs: Record<Locale, Record<string, string>> = {
+diff --git a/packages/ui/src/v3/primitives/index.ts b/packages/ui/src/v3/primitives/index.ts
+index 5faae0d..d8ba61f 100644
+--- a/packages/ui/src/v3/primitives/index.ts
++++ b/packages/ui/src/v3/primitives/index.ts
+@@ -23,3 +23,5 @@ export * from './Kbd';
+ export * from './Divider';
+ export * from './VisuallyHidden';
+ export * from './radioActivation';
++export * from './radioGeometry';
++export * from './pointerTrace';
+diff --git a/packages/ui/src/v3/primitives/pointerTrace.test.tsx b/packages/ui/src/v3/primitives/pointerTrace.test.tsx
+new file mode 100644
+index 0000000..15e0286
+--- /dev/null
++++ b/packages/ui/src/v3/primitives/pointerTrace.test.tsx
+@@ -0,0 +1,212 @@
++import { act, fireEvent, render, screen } from '@testing-library/react';
++import React from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++import {
++  POINTER_TRACE_CAPACITY,
++  POINTER_TRACE_SETTLE_MS,
++  POINTER_TRACE_STORAGE_KEY,
++  __resetPointerTraceForTests,
++  clearPointerTrace,
++  copyPointerTrace,
++  getPointerTraceEntries,
++  initPointerTrace,
++  isPointerTraceEnabled,
++  serializePointerTrace,
++  setPointerTraceEnabled,
++} from './pointerTrace';
++import { radioActivation } from './radioActivation';
++
++function Radio({ onActivate }: { onActivate: () => void }): React.ReactElement {
++  return (
++    <button
++      type="button"
++      role="radio"
++      aria-checked="false"
++      data-testid="r"
++      {...radioActivation(onActivate)}
++    >
++      x
++    </button>
++  );
++}
++
++function hotkey(): void {
++  fireEvent.keyDown(document, {
++    key: 'P',
++    code: 'KeyP',
++    ctrlKey: true,
++    shiftKey: true,
++    altKey: true,
++  });
++}
++
++describe('pointerTrace (CLEAN-17)', () => {
++  let cleanup: () => void = () => {};
++
++  beforeEach(() => {
++    window.localStorage.clear();
++    window.history.replaceState(null, '', '/');
++    __resetPointerTraceForTests();
++  });
++
++  afterEach(() => {
++    cleanup();
++    cleanup = () => {};
++    __resetPointerTraceForTests();
++    window.localStorage.clear();
++    window.history.replaceState(null, '', '/');
++    vi.useRealTimers();
++  });
++
++  it('is off by default: no recording listeners, no buffer growth', () => {
++    const add = vi.spyOn(document, 'addEventListener');
++    cleanup = initPointerTrace();
++    // only the hotkey listener is installed
++    expect(add.mock.calls.map((c) => c[0])).toEqual(['keydown']);
++    expect(isPointerTraceEnabled()).toBe(false);
++
++    render(<Radio onActivate={() => {}} />);
++    fireEvent.pointerDown(screen.getByTestId('r'), { button: 0 });
++    fireEvent.click(screen.getByTestId('r'));
++    expect(getPointerTraceEntries()).toHaveLength(0);
++    add.mockRestore();
++  });
++
++  it('the hotkey toggles it on and off and persists the choice', () => {
++    cleanup = initPointerTrace();
++    hotkey();
++    expect(isPointerTraceEnabled()).toBe(true);
++    expect(window.localStorage.getItem(POINTER_TRACE_STORAGE_KEY)).toBe('1');
++    hotkey();
++    expect(isPointerTraceEnabled()).toBe(false);
++    expect(window.localStorage.getItem(POINTER_TRACE_STORAGE_KEY)).toBeNull();
++  });
++
++  it('turning it off removes the recording listeners', () => {
++    cleanup = initPointerTrace();
++    hotkey();
++    hotkey();
++    render(<Radio onActivate={() => {}} />);
++    fireEvent.pointerDown(screen.getByTestId('r'), { button: 0 });
++    expect(getPointerTraceEntries()).toHaveLength(0);
++  });
++
++  it('is enabled by the stored flag and by debug=pointer in hash or search', () => {
++    window.localStorage.setItem(POINTER_TRACE_STORAGE_KEY, '1');
++    cleanup = initPointerTrace();
++    expect(isPointerTraceEnabled()).toBe(true);
++    cleanup();
++    __resetPointerTraceForTests();
++    window.localStorage.clear();
++
++    window.history.replaceState(null, '', '/#/home?debug=pointer');
++    cleanup = initPointerTrace();
++    expect(isPointerTraceEnabled()).toBe(true);
++    cleanup();
++    __resetPointerTraceForTests();
++
++    window.history.replaceState(null, '', '/?debug=pointer');
++    cleanup = initPointerTrace();
++    expect(isPointerTraceEnabled()).toBe(true);
++  });
++
++  it('caps the ring buffer at 60 entries, keeping the newest', () => {
++    setPointerTraceEnabled(true, { persist: false });
++    render(<Radio onActivate={() => {}} />);
++    const radio = screen.getByTestId('r');
++    for (let i = 0; i < POINTER_TRACE_CAPACITY + 25; i += 1)
++      fireEvent.pointerDown(radio, { button: 0, clientX: i });
++    const entries = getPointerTraceEntries();
++    expect(entries).toHaveLength(POINTER_TRACE_CAPACITY);
++    const downs = entries.filter((e) => e.type === 'pointerdown');
++    expect(downs[downs.length - 1].clientX).toBe(POINTER_TRACE_CAPACITY + 24);
++    expect(downs[0].clientX).toBeGreaterThan(0);
++  });
++
++  it('records the documented fields and the radio-activate + settled entries', () => {
++    vi.useFakeTimers();
++    setPointerTraceEnabled(true, { persist: false });
++    const efp = vi.fn(() => [document.body, document.documentElement]);
++    document.elementsFromPoint = efp as unknown as typeof document.elementsFromPoint;
++    render(<Radio onActivate={() => {}} />);
++    const radio = screen.getByTestId('r');
++    fireEvent.pointerDown(radio, {
++      button: 0,
++      buttons: 1,
++      clientX: 12,
++      clientY: 34,
++      pointerType: 'mouse',
++    });
++
++    const down = getPointerTraceEntries().find((e) => e.type === 'pointerdown');
++    expect(down).toMatchObject({
++      type: 'pointerdown',
++      pointerType: 'mouse',
++      button: 0,
++      buttons: 1,
++      clientX: 12,
++      clientY: 34,
++      isTrusted: false,
++      devicePixelRatio: window.devicePixelRatio,
++    });
++    expect(down?.target).toMatchObject({ tag: 'button', role: 'radio', testid: 'r' });
++    expect(down?.topFive?.length).toBe(2);
++    expect(down?.targetRect).toMatchObject({ width: 0, height: 0 });
++    expect(down?.activeElement).not.toBeUndefined();
++    expect(typeof down?.t).toBe('number');
++    expect(down).toHaveProperty('detail');
++
++    const activate = getPointerTraceEntries().find((e) => e.type === 'radio-activate');
++    expect(activate).toMatchObject({ source: 'pointerdown', ariaChecked: 'false' });
++    expect(getPointerTraceEntries().some((e) => e.type === 'settled')).toBe(false);
++
++    radio.setAttribute('aria-checked', 'true');
++    act(() => {
++      vi.advanceTimersByTime(POINTER_TRACE_SETTLE_MS + 1);
++    });
++    const settled = getPointerTraceEntries().find((e) => e.type === 'settled');
++    expect(settled).toMatchObject({ source: 'pointerdown', ariaChecked: 'true', connected: true });
++    expect(settled?.htmlLang).toBe(document.documentElement.lang);
++    Reflect.deleteProperty(document, 'elementsFromPoint');
++  });
++
++  it('records click, keydown (printable keys redacted), contextmenu and pointercancel', () => {
++    setPointerTraceEnabled(true, { persist: false });
++    render(<Radio onActivate={() => {}} />);
++    const radio = screen.getByTestId('r');
++    fireEvent.click(radio, { detail: 1 });
++    fireEvent.keyDown(radio, { key: 'Enter' });
++    fireEvent.keyDown(radio, { key: 'a' });
++    fireEvent.contextMenu(radio);
++    fireEvent.pointerCancel(radio);
++    const types = getPointerTraceEntries().map((e) => e.type);
++    expect(types).toEqual(
++      expect.arrayContaining(['click', 'keydown', 'contextmenu', 'pointercancel'])
++    );
++    const keys = getPointerTraceEntries()
++      .filter((e) => e.type === 'keydown')
++      .map((e) => e.key);
++    expect(keys).toEqual(['Enter', '[char]']);
++  });
++
++  it('copy writes JSON with the entries; clear empties the buffer', async () => {
++    setPointerTraceEnabled(true, { persist: false });
++    render(<Radio onActivate={() => {}} />);
++    fireEvent.pointerDown(screen.getByTestId('r'), { button: 0 });
++    const writeText = vi.fn().mockResolvedValue(undefined);
++    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
++
++    await expect(copyPointerTrace()).resolves.toBe(true);
++    const json = JSON.parse(writeText.mock.calls[0][0] as string) as {
++      entries: { type: string }[];
++      userAgent: string;
++    };
++    expect(json.entries.map((e) => e.type)).toContain('pointerdown');
++    expect(typeof json.userAgent).toBe('string');
++    expect(JSON.parse(serializePointerTrace()).entries.length).toBeGreaterThan(0);
++
++    clearPointerTrace();
++    expect(getPointerTraceEntries()).toHaveLength(0);
++  });
++});
+diff --git a/packages/ui/src/v3/primitives/pointerTrace.ts b/packages/ui/src/v3/primitives/pointerTrace.ts
+new file mode 100644
+index 0000000..2b67a4a
+--- /dev/null
++++ b/packages/ui/src/v3/primitives/pointerTrace.ts
+@@ -0,0 +1,338 @@
++// packages/ui/src/v3/primitives/pointerTrace.ts — CLEAN-17: opt-in pointer/keyboard trace for hit-target debugging.
++//
++// Why it exists: on Windows WebView2 some radio/segmented controls ignored real mouse clicks while the keyboard
++// worked, and the cause is unconfirmed (it does not reproduce on Chromium/Playwright or native webkitgtk). This
++// module records what the page actually received — the event target, what `elementsFromPoint` says is on top, and
++// whether the radio state survived — so the owner's Windows retest produces hard evidence instead of a verdict.
++//
++// OFF BY DEFAULT and zero-overhead while off: the only listener installed is the single `keydown` hotkey
++// (Ctrl+Shift+Alt+P); the recording listeners, the buffer and the settle timers exist only while enabled.
++// Enabled by the hotkey (persisted in localStorage `warsha.debug.pointerTrace` = '1'), by a stored '1', or by
++// `debug=pointer` in `location.hash` / `location.search`.
++//
++// Privacy: no input values, no printable keystrokes (a printable `key` is stored as '[char]'), no URL.
++
++import { useEffect, useSyncExternalStore } from 'react';
++
++export const POINTER_TRACE_STORAGE_KEY = 'warsha.debug.pointerTrace';
++export const POINTER_TRACE_CAPACITY = 60;
++export const POINTER_TRACE_SETTLE_MS = 150;
++const URL_FLAG = 'debug=pointer';
++const CLASS_MAX = 60;
++const TRACED_EVENTS = [
++  'pointerdown',
++  'pointerup',
++  'click',
++  'keydown',
++  'contextmenu',
++  'pointercancel',
++] as const;
++
++export type RadioActivationSource = 'pointerdown' | 'click' | 'geometry';
++
++export interface TraceElementDescriptor {
++  tag: string;
++  role: string | null;
++  action: string | null;
++  testid: string | null;
++  id: string | null;
++  cls: string;
++}
++
++export interface TraceRect {
++  x: number;
++  y: number;
++  width: number;
++  height: number;
++}
++
++export interface PointerTraceEntry {
++  /** `performance.now()` rounded to whole milliseconds. */
++  t: number;
++  /** DOM event type, or `radio-activate` / `settled`. */
++  type: string;
++  pointerType?: string;
++  button?: number;
++  buttons?: number;
++  detail?: number;
++  isTrusted?: boolean;
++  clientX?: number;
++  clientY?: number;
++  devicePixelRatio?: number;
++  /** keydown only: named keys verbatim (`Enter`, `ArrowLeft`), printable keys as `[char]`. */
++  key?: string;
++  target?: TraceElementDescriptor | null;
++  topFive?: TraceElementDescriptor[];
++  targetRect?: TraceRect | null;
++  activeElement?: TraceElementDescriptor | null;
++  /** radio-activate / settled only. */
++  source?: RadioActivationSource;
++  ariaChecked?: string | null;
++  htmlLang?: string;
++  /** settled only: whether the activated element is still in the document. */
++  connected?: boolean;
++}
++
++export interface PointerTraceSnapshot {
++  enabled: boolean;
++  count: number;
++}
++
++let enabled = false;
++let entries: PointerTraceEntry[] = [];
++let snapshot: PointerTraceSnapshot = { enabled: false, count: 0 };
++let recordingInstalled = false;
++const subscribers = new Set<() => void>();
++const settleTimers = new Set<ReturnType<typeof setTimeout>>();
++
++function publish(): void {
++  snapshot = { enabled, count: entries.length };
++  subscribers.forEach((notify) => notify());
++}
++
++function nowMs(): number {
++  return Math.round(performance.now());
++}
++
++export function describeTraceElement(
++  el: Element | null | undefined
++): TraceElementDescriptor | null {
++  if (!el) return null;
++  return {
++    tag: el.tagName.toLowerCase(),
++    role: el.getAttribute('role'),
++    action: el.getAttribute('data-action'),
++    testid: el.getAttribute('data-testid'),
++    id: el.id === '' ? null : el.id,
++    cls: (el.getAttribute('class') ?? '').slice(0, CLASS_MAX),
++  };
++}
++
++function rectOf(el: Element | null): TraceRect | null {
++  if (!el) return null;
++  const r = el.getBoundingClientRect();
++  return {
++    x: Math.round(r.left),
++    y: Math.round(r.top),
++    width: Math.round(r.width),
++    height: Math.round(r.height),
++  };
++}
++
++function push(entry: PointerTraceEntry): void {
++  entries.push(entry);
++  if (entries.length > POINTER_TRACE_CAPACITY) {
++    entries = entries.slice(entries.length - POINTER_TRACE_CAPACITY);
++  }
++  publish();
++}
++
++function topFiveAt(x: number, y: number): TraceElementDescriptor[] {
++  if (typeof document.elementsFromPoint !== 'function') return [];
++  const out: TraceElementDescriptor[] = [];
++  for (const el of document.elementsFromPoint(x, y).slice(0, 5)) {
++    const d = describeTraceElement(el);
++    if (d) out.push(d);
++  }
++  return out;
++}
++
++function recordEvent(event: Event): void {
++  // The trace hotkey is control input, not evidence about the app.
++  if (event instanceof KeyboardEvent && isHotkey(event)) return;
++  const target = event.target instanceof Element ? event.target : null;
++  // The panel's own Copy/Clear presses are not evidence about the app.
++  if (target?.closest('[data-pointer-trace-panel]')) return;
++  const entry: PointerTraceEntry = {
++    t: nowMs(),
++    type: event.type,
++    isTrusted: event.isTrusted,
++    devicePixelRatio: window.devicePixelRatio,
++    target: describeTraceElement(target),
++    targetRect: rectOf(target),
++    activeElement: describeTraceElement(document.activeElement),
++  };
++  if (event instanceof MouseEvent) {
++    entry.button = event.button;
++    entry.buttons = event.buttons;
++    entry.detail = event.detail;
++    entry.clientX = event.clientX;
++    entry.clientY = event.clientY;
++    entry.topFive = topFiveAt(event.clientX, event.clientY);
++    if ('pointerType' in event && typeof event.pointerType === 'string') {
++      entry.pointerType = event.pointerType;
++    }
++  } else if (event instanceof KeyboardEvent) {
++    entry.key = event.key.length > 1 ? event.key : '[char]';
++  }
++  push(entry);
++}
++
++function installRecording(): void {
++  if (recordingInstalled) return;
++  recordingInstalled = true;
++  for (const type of TRACED_EVENTS) document.addEventListener(type, recordEvent, true);
++}
++
++function removeRecording(): void {
++  if (!recordingInstalled) return;
++  recordingInstalled = false;
++  for (const type of TRACED_EVENTS) document.removeEventListener(type, recordEvent, true);
++  settleTimers.forEach((timer) => clearTimeout(timer));
++  settleTimers.clear();
++}
++
++function readStorage(): string | null {
++  try {
++    return window.localStorage.getItem(POINTER_TRACE_STORAGE_KEY);
++  } catch {
++    return null;
++  }
++}
++
++function writeStorage(on: boolean): void {
++  try {
++    if (on) window.localStorage.setItem(POINTER_TRACE_STORAGE_KEY, '1');
++    else window.localStorage.removeItem(POINTER_TRACE_STORAGE_KEY);
++  } catch {
++    // Storage may be unavailable; the trace still works for this session.
++  }
++}
++
++export function isPointerTraceEnabled(): boolean {
++  return enabled;
++}
++
++export function setPointerTraceEnabled(on: boolean, options: { persist?: boolean } = {}): void {
++  const { persist = true } = options;
++  if (on === enabled) return;
++  enabled = on;
++  if (on) installRecording();
++  else removeRecording();
++  if (persist) writeStorage(on);
++  publish();
++}
++
++export function getPointerTraceEntries(): readonly PointerTraceEntry[] {
++  return entries;
++}
++
++export function clearPointerTrace(): void {
++  entries = [];
++  publish();
++}
++
++/** Called by `radioActivation` on every activation; a no-op unless the trace is on. */
++export function traceRadioActivation(source: RadioActivationSource, radio: HTMLElement): void {
++  if (!enabled) return;
++  push({
++    t: nowMs(),
++    type: 'radio-activate',
++    source,
++    target: describeTraceElement(radio),
++    ariaChecked: radio.getAttribute('aria-checked'),
++    htmlLang: document.documentElement.lang,
++  });
++  const timer = setTimeout(() => {
++    settleTimers.delete(timer);
++    if (!enabled) return;
++    push({
++      t: nowMs(),
++      type: 'settled',
++      source,
++      target: describeTraceElement(radio),
++      ariaChecked: radio.getAttribute('aria-checked'),
++      htmlLang: document.documentElement.lang,
++      connected: radio.isConnected,
++    });
++  }, POINTER_TRACE_SETTLE_MS);
++  settleTimers.add(timer);
++}
++
++export interface PointerTraceExport {
++  generatedAt: string;
++  userAgent: string;
++  devicePixelRatio: number;
++  htmlLang: string;
++  entries: PointerTraceEntry[];
++}
++
++export function exportPointerTrace(): PointerTraceExport {
++  return {
++    generatedAt: new Date().toISOString(),
++    userAgent: navigator.userAgent,
++    devicePixelRatio: window.devicePixelRatio,
++    htmlLang: document.documentElement.lang,
++    entries: [...entries],
++  };
++}
++
++export function serializePointerTrace(): string {
++  return JSON.stringify(exportPointerTrace(), null, 2);
++}
++
++/** Resolves true when the clipboard accepted the JSON; false means the caller should show a manual-copy fallback. */
++export async function copyPointerTrace(): Promise<boolean> {
++  try {
++    if (typeof navigator.clipboard?.writeText !== 'function') return false;
++    await navigator.clipboard.writeText(serializePointerTrace());
++    return true;
++  } catch {
++    return false;
++  }
++}
++
++function isHotkey(event: KeyboardEvent): boolean {
++  return (
++    event.ctrlKey &&
++    event.shiftKey &&
++    event.altKey &&
++    !event.metaKey &&
++    (event.code === 'KeyP' || event.key.toLowerCase() === 'p')
++  );
++}
++
++function onHotkey(event: KeyboardEvent): void {
++  if (!isHotkey(event)) return;
++  event.preventDefault();
++  setPointerTraceEnabled(!enabled);
++}
++
++function urlRequestsTrace(): boolean {
++  return window.location.hash.includes(URL_FLAG) || window.location.search.includes(URL_FLAG);
++}
++
++/**
++ * Installs the hotkey (the only listener while the trace is off) and applies the stored / URL opt-in.
++ * Returns the cleanup. Safe to call more than once; each call must be paired with its cleanup.
++ */
++export function initPointerTrace(): () => void {
++  document.addEventListener('keydown', onHotkey);
++  if (readStorage() === '1' || urlRequestsTrace()) setPointerTraceEnabled(true, { persist: false });
++  return () => document.removeEventListener('keydown', onHotkey);
++}
++
++function subscribe(listener: () => void): () => void {
++  subscribers.add(listener);
++  return () => {
++    subscribers.delete(listener);
++  };
++}
++
++function getSnapshot(): PointerTraceSnapshot {
++  return snapshot;
++}
++
++/** Initialises the trace for the lifetime of the calling component and returns its live state. */
++export function usePointerTrace(): PointerTraceSnapshot {
++  useEffect(() => initPointerTrace(), []);
++  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
++}
++
++/** Test-only: returns the module to its pristine, off state. */
++export function __resetPointerTraceForTests(): void {
++  removeRecording();
++  enabled = false;
++  entries = [];
++  snapshot = { enabled: false, count: 0 };
++}
+-- 
+2.53.0
+
+
+From a7266ceb9ba54b2ad158b8d646628fab9054048f Mon Sep 17 00:00:00 2001
+From: Sim <sim@local>
+Date: Sun, 29 Nov 2026 15:50:54 +0400
+Subject: [PATCH 3/3] docs: CLEAN-17 records
+
+---
+ DECISIONS.md | 9 +++++++++
+ PROGRESS.md  | 4 ++++
+ 2 files changed, 13 insertions(+)
+
+diff --git a/DECISIONS.md b/DECISIONS.md
+index 7b1592d..ab3ed7a 100644
+--- a/DECISIONS.md
++++ b/DECISIONS.md
+@@ -1,3 +1,12 @@
++## D-RN-CLEAN17-1 — cause-agnostic geometric radio fallback + opt-in pointer trace (2026-11-29)
++
++- **Honest status**: the cause of the Windows WebView2 real-click failures is UNCONFIRMED and NOT diagnosed. On the owner's CLEAN-16 retest the home `ProjectSourcePicker` segmented row (AR + EN) and Settings language EN->AR still ignored dead-centre mouse clicks while the keyboard worked; header mode tabs, the Settings gear and Settings language AR->EN passed. The same code passes in Chromium/Playwright and native webkitgtk, so nothing here is reproducible on Linux. Either the pointer events never reach the button (another element is the hit target) or they reach it and the state is reverted. This change covers the first family blindly and records evidence for both; it does NOT claim the defect is fixed.
++- **(A) Fallback** — `packages/ui/src/v3/primitives/radioGeometry.ts`, installed once by `useRadioGeometryFallback()` in `apps/desktop/src/v3/app/V3App.tsx` (the single top-level component every desktop screen renders under; `apps/remote` and `apps/mobile` do not use v3 radios). A document capture-phase `pointerdown` (primary button, trusted) whose target is NOT inside a `[role="radio"]`, not a text entry, whose point lies in the client rect of exactly ONE enabled, visible `button[role="radio"]` (not disabled / aria-disabled / inert / aria-hidden, non-zero rect, `visibility` not hidden; ambiguous matches are skipped) calls that radio's `.click()` through `activateRadioViaGeometry` (`radioActivation.ts`). React's own `onClick` then runs `radioActivation`, so `onChange` fires once through the normal path, and the radio is recorded in the existing `handledAt` WeakMap so the real follow-up click (on the radio or anywhere it lands) is swallowed; the flag is dropped when the next `pointerdown` starts. Skipped when `elementsFromPoint()[0]` sits inside a legitimate cover (`role=dialog|alertdialog|menu|listbox|tooltip`, `[aria-modal=true]`, `[popover]`, `.w-toast-container`, `[data-radio-geometry="ignore"]`) unless that cover contains the radio itself, and when an open `aria-modal` exists that does not contain the radio. Synthetic events are ignored unless a test calls `__setRadioGeometryAllowUntrustedForTests(true)`. No work happens when the target is already a radio (one `closest` call).
++- **Known limit**: if the pointer events reach the radio and the state is reverted afterwards (second family), the fallback never fires (target already is the radio); the trace is the instrument for that.
++- **(B) Pointer trace** — `packages/ui/src/v3/primitives/pointerTrace.ts` + `apps/desktop/src/v3/components/PointerTracePanel.tsx` (needs the i18n catalog, so it lives in the app; mounted next to the fallback hook in `V3App`). Off by default; while off the only listener is the `keydown` hotkey, no buffer, no timers. Toggle: Ctrl+Shift+Alt+P (persisted in localStorage `warsha.debug.pointerTrace`=`1`) or `debug=pointer` in `location.hash`/`location.search`. When on, document capture listeners for pointerdown/pointerup/click/keydown/contextmenu/pointercancel record a 60-entry ring buffer (`t`, `type`, `pointerType`, `button`, `buttons`, `detail`, `isTrusted`, `clientX/Y`, `devicePixelRatio`, `target`, `topFive` from `elementsFromPoint`, `targetRect`, `activeElement`); `radioActivation` logs `radio-activate` (source `pointerdown|click|geometry`, `aria-checked`, `<html lang>`) and a `settled` entry 150 ms later (`aria-checked`, `lang`, `connected`) so a revert is visible. Printable keydown keys are stored as `[char]`; the trace hotkey and the panel's own clicks are not recorded. The panel is fixed bottom-start, below the toast layer, `pointer-events:none` except Copy/Clear (and the manual-copy textarea shown when the clipboard is blocked). Strings: `debug.pointer_trace.*` in `packages/i18n/src/v3/{en,ar}/debug.ts`.
++- **Owner Windows retest instructions**: press Ctrl+Shift+Alt+P, click the dead control (a few times, EN and AR), press Copy, paste the JSON into the report. Compare `target` vs `topFive[0]`, whether a `radio-activate` entry exists, and the `settled` `aria-checked`.
++- **Tests**: `radioGeometry.test.tsx`, `radioGeometry.integration.test.tsx` (real Segmented), `pointerTrace.test.tsx`, `apps/desktop/.../PointerTracePanel.test.tsx`. Linux jsdom only; NOT verified on WebView2.
++
+ 
+ ## D-RN-CLEAN16-1 — radio-like controls activate on pointerdown AND click; CLEAN-10 pointer-events inversion removed (2026-11-29)
+ - Report: Windows WebView2 hands-on of 7046b0e — real mouse clicks dead-centre on the ProjectSourcePicker segmented row and on the Settings language buttons did nothing (keyboard worked; Frame mode tabs and the gear worked). The same build passed on Linux.
+diff --git a/PROGRESS.md b/PROGRESS.md
+index 94a47d7..8092fac 100644
+--- a/PROGRESS.md
++++ b/PROGRESS.md
+@@ -1,3 +1,7 @@
++## CLEAN-17 — fallback + pointer trace (NOT FIXES COMPLETE until owner Windows retest)
++- Branch `r-next/clean17-win` (base `bf4bd00`), decision `D-RN-CLEAN17-1`. Cause of the WebView2 real-click failure is still UNCONFIRMED. Added (A) a cause-agnostic geometric radio fallback (`radioGeometry.ts`, mounted once in `V3App`) and (B) an opt-in pointer trace + panel (Ctrl+Shift+Alt+P, localStorage `warsha.debug.pointerTrace`, or `debug=pointer`) so the owner's next Windows retest produces evidence: press the hotkey, click the dead control, Copy, paste into the report.
++- Verified only on Linux jsdom/Chromium-class tooling; native Windows WebView2 NOT RUN. Not claimed fixed. Nothing pushed/merged.
++
+ ## Playwright EN+AR real-mouse walk on the merged build — 2026-11-29
+ - Build of integration tip `c8ae444` code (`723fbbf`), served from `apps/desktop/dist` with the Tauri stub, against a healthy local `warshad`. Chromium, real `page.mouse.click` at element centres, EN+AR x DPR 1/2: picker 4 options + each of 4 segmented buttons selects (exclusive), Frame mode tabs, Settings language ar/en (with `dir` flip) and theme radios, keyboard Enter on picker, no page errors: **64/64 PASS** (`/home/moe/tools/playwright-ux/runs/2026-11-29-caeb4c1/{walk.mjs,results.json,shot-*.png}`). This is Linux Chromium, NOT WebView2; the CLEAN-16 native Windows gate is still NOT RUN.
+ 
+-- 
+2.53.0
+

@@ -1,0 +1,12 @@
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+
+ RUN  v2.1.9 /home/moe/Downloads/Warsha/.agents/worktrees/clean17-win/packages/client
+
+ ✓ src/wire-contract.test.ts (24 tests) 108ms
+ ✓ src/index.test.ts (190 tests) 710ms
+
+ Test Files  2 passed (2)
+      Tests  214 passed (214)
+   Start at  16:18:03
+   Duration  4.01s (transform 1.37s, setup 0ms, collect 1.70s, tests 818ms, environment 2ms, prepare 1.06s)
+

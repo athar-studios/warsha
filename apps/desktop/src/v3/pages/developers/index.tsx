@@ -2,7 +2,18 @@
 // E4 Developers mode: every session of every run with real figures — costs, tokens
 // (estimated labels), TPS, cost per merged packet, budgets + burn rate, swarm
 // children grouped under their parent, receipt export.
-import type { ProjectId, ProjectSummary, RunSubtask, RunSummary, RunId, Session, WarshaEvent } from '@warsha/client';
+import {
+  ALL_ROLES,
+  canonicalRoleKey,
+  type ProjectId,
+  type ProjectSummary,
+  type RunSubtask,
+  type RunSummary,
+  type RunId,
+  type ProvisioningRecord,
+  type Session,
+  type WarshaEvent,
+} from '@warsha/client';
 import { useT } from '@warsha/i18n/v3';
 import {
   Banner,
@@ -18,6 +29,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAction } from '../../actions';
 import { useClient } from '../../app/ClientContext';
 import DevelopersList from '../../components/developers/DevelopersList';
+import { centsLabel, centsPerHourLabel, sessionStatusLabel, stageLabel } from '../../copy/developers';
+import { roleLabel } from '../../copy/roles';
+import { getStatusLabelKey } from '../bench/helpers';
+import { findPendingGateAtCurrentStage } from '../inbox/gateHelpers';
 
 import SessionDetail from './SessionDetail';
 import './developers.css';
@@ -31,17 +46,14 @@ export function formatCentsAsDollars(cents: number | null | undefined): string {
 
 const DevelopersPage: React.FC = () => {
   const t = useT();
-  /** Role filter label: the plain role name where the catalog has one, the role id otherwise. */
-  const roleLabel = (role: string): string => {
-    const key = `settings.role.${role}`;
-    const label = t(key);
-    return label === key ? role : label;
-  };
+  /** Role label: the catalog name (wire ids `p_m`/`q_a` folded), the role id otherwise. */
+  const roleName = (role: string): string => roleLabel(role, t);
   const client = useClient();
 
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [projectId, setProjectId] = useState<ProjectId | null>(null);
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  const [waitingRunIds, setWaitingRunIds] = useState<ReadonlySet<string>>(new Set());
   const [runId, setRunId] = useState<RunId | null>(null);
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [events, setEvents] = useState<WarshaEvent[] | null>(null);
@@ -51,16 +63,39 @@ const DevelopersPage: React.FC = () => {
   const [providerFilter, setProviderFilter] = useState<string>('all');
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [provisioning, setProvisioning] = useState<ProvisioningRecord[] | null>(null);
 
   const refreshAction = useAction('developers.list.refresh', async () => {
     if (!client || !runId) return;
     try {
-      setSessions(await client.listRunSessions(runId));
-      setEvents(await client.getRunEvents(runId));
-      setSubtasks(await client.listRunSubtasks(runId));
-      setError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      const [sessionsRes, eventsRes, subtasksRes] = await Promise.allSettled([
+        client.listRunSessions(runId),
+        client.getRunEvents(runId),
+        client.listRunSubtasks(runId),
+      ]);
+      let anyFailed = false;
+      if (sessionsRes.status === 'fulfilled') {
+        setSessions(sessionsRes.value);
+      } else {
+        anyFailed = true;
+      }
+      if (eventsRes.status === 'fulfilled') {
+        setEvents(eventsRes.value);
+      } else {
+        anyFailed = true;
+      }
+      if (subtasksRes.status === 'fulfilled') {
+        setSubtasks(subtasksRes.value);
+      } else {
+        anyFailed = true;
+      }
+      if (anyFailed) {
+        setError(t('developers.error'));
+      } else {
+        setError(null);
+      }
+    } catch {
+      setError(t('developers.error'));
     }
   });
 
@@ -74,95 +109,148 @@ const DevelopersPage: React.FC = () => {
           setProjects(list);
           if (list.length > 0) setProjectId((current) => current ?? list[0].id);
         }
-      } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
+      } catch {
+        if (!cancelled) setError(t('developers.error'));
       }
     };
     void load();
     return () => {
       cancelled = true;
     };
-  }, [client]);
+  }, [client, t]);
 
   useEffect(() => {
     let cancelled = false;
-    const load = async (): Promise<void> => {
+    const loadRuns = async (): Promise<void> => {
       if (!client || !projectId) return;
       try {
-        const [runList, budgetStatus] = await Promise.all([
-          client.listRuns(projectId),
-          client.getProjectBudget(projectId).catch(() => null),
-        ]);
+        const runList = await client.listRuns(projectId);
         if (cancelled) return;
         setRuns(runList);
-        setBudget(
-          budgetStatus === null
-            ? null
-            : {
-                spentCents: Math.round(budgetStatus.spentUsd * 100),
-                capCents:
-                  budgetStatus.totalBudgetUsd > 0 ? Math.round(budgetStatus.totalBudgetUsd * 100) : null,
-              }
-        );
+        setWaitingRunIds(new Set());
         setRunId((current) => current ?? runList[0]?.id ?? null);
-      } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
+        // D-RN-UI-R5: the daemon keeps a run `running` while it waits at a gate; the same
+        // pending-gate-at-current-stage rule as the frame chips decides which are waiting.
+        // Refine gate-waiting badges independently so rows render as soon as the run list loads.
+        const waiting = new Set<string>();
+        await Promise.all(
+          runList.map(async (item) => {
+            if (item.status !== 'running' && item.status !== 'in_progress') return;
+            try {
+              const gates = await Promise.resolve().then(() => client.getGates(item.id));
+              if (findPendingGateAtCurrentStage(gates, item) !== null) waiting.add(item.id);
+            } catch {
+              // A failed gate read leaves the run's own status label in place.
+            }
+          })
+        );
+        if (!cancelled) setWaitingRunIds(waiting);
+      } catch {
+        if (!cancelled) setError(t('developers.error'));
       }
     };
-    void load();
+    const loadBudget = async (): Promise<void> => {
+      if (!client || !projectId) return;
+      const budgetStatus = await client.getProjectBudget(projectId).catch(() => null);
+      if (cancelled) return;
+      setBudget(
+        budgetStatus === null
+          ? null
+          : {
+              spentCents: Math.round(budgetStatus.spentUsd * 100),
+              capCents:
+                budgetStatus.totalBudgetUsd > 0 ? Math.round(budgetStatus.totalBudgetUsd * 100) : null,
+            }
+      );
+    };
+    const loadProvisioning = async (): Promise<void> => {
+      if (!client || !projectId) return;
+      // A missing method throws before .catch can attach. Resolve first so
+      // an older client, or a test double, still loads the run list.
+      const assigned = await Promise.resolve()
+        .then(() => client.listProvisioning(projectId))
+        .catch(() => null);
+      if (!cancelled) setProvisioning(assigned);
+    };
+    void loadRuns();
+    void loadBudget();
+    void loadProvisioning();
     return () => {
       cancelled = true;
     };
-  }, [client, projectId]);
+  }, [client, projectId, t]);
 
   useEffect(() => {
     let cancelled = false;
     const load = async (): Promise<void> => {
       if (!client || !runId) return;
       try {
-        const [runSessions, runEvents, runSubtasks] = await Promise.all([
+        const [sessionsRes, eventsRes, subtasksRes] = await Promise.allSettled([
           client.listRunSessions(runId),
           client.getRunEvents(runId),
           client.listRunSubtasks(runId),
         ]);
         if (cancelled) return;
-        setSessions(runSessions);
-        setEvents(runEvents);
-        setSubtasks(runSubtasks);
-        setError(null);
-      } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
+        let anyFailed = false;
+        if (sessionsRes.status === 'fulfilled') {
+          setSessions(sessionsRes.value);
+        } else {
+          anyFailed = true;
+        }
+        if (eventsRes.status === 'fulfilled') {
+          setEvents(eventsRes.value);
+        } else {
+          anyFailed = true;
+        }
+        if (subtasksRes.status === 'fulfilled') {
+          setSubtasks(subtasksRes.value);
+        } else {
+          anyFailed = true;
+        }
+        if (anyFailed) {
+          setError(t('developers.error'));
+        } else {
+          setError(null);
+        }
+      } catch {
+        if (!cancelled) setError(t('developers.error'));
       }
     };
     void load();
     return () => {
       cancelled = true;
     };
-  }, [client, runId]);
+  }, [client, runId, t]);
 
   const visibleSessions = useMemo(() => {
     if (!sessions) return null;
     return sessions.filter(
       (session) =>
-        (roleFilter === 'all' || session.role === roleFilter) &&
+        (roleFilter === 'all' || (canonicalRoleKey(session.role) ?? session.role) === roleFilter) &&
         (providerFilter === 'all' || session.provider === providerFilter)
     );
   }, [sessions, roleFilter, providerFilter]);
 
   const providers = useMemo(() => {
-    const names = new Set<string>((sessions ?? []).map((session) => session.provider));
+    const names = new Set<string>(
+      (sessions ?? []).map((session) => session.provider).filter((provider) => provider !== '')
+    );
     return [...names];
   }, [sessions]);
 
   const groups = useMemo(() => groupByParent(visibleSessions ?? []), [visibleSessions]);
   const figures = useMemo(() => {
-    const map: Record<string, { action: string; elapsed: string; cost: string }> = {};
+    const map: Record<string, { action: string; elapsed: string; cost: string; provider: string; model: string }> = {};
     for (const session of visibleSessions ?? []) {
       const metrics = sessionMetrics(session, events ?? []);
+      const notRouted = session.provider === '' || session.provider === 'routed';
       map[session.id] = {
-        action: `${session.status}`,
-        elapsed: formatMs(metrics.elapsedMs),
-        cost: metrics.costCents === null ? t('developers.unknown') : `${metrics.costCents} ¢`,
+        action: sessionStatusLabel(session.status, t),
+        elapsed: formatMs(metrics.elapsedMs, t),
+        // No provider was chosen yet: say so instead of the "unknown" fallback.
+        cost: notRouted ? t('developers.not_routed_yet') : metrics.costCents === null ? t('developers.unknown') : centsLabel(metrics.costCents, t),
+        provider: notRouted ? t('developers.not_routed_yet') : session.provider,
+        model: session.model === '' || session.model === 'default' ? t('developers.not_routed_yet') : session.model,
       };
     }
     return map;
@@ -196,8 +284,8 @@ const DevelopersPage: React.FC = () => {
         anchor.download = `receipt-${runId}.json`;
         anchor.click();
         URL.revokeObjectURL(url);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+      } catch {
+        setError(t('developers.error'));
       }
     })();
   }, [client, runId, projectId, events, sessions, subtasks]);
@@ -237,6 +325,7 @@ const DevelopersPage: React.FC = () => {
           onChange={(event) => {
             setProjectId((event.target.value as ProjectId) || null);
             setRunId(null);
+            setProvisioning(null);
             setSessions(null);
             setEvents(null);
             setSubtasks(null);
@@ -254,7 +343,9 @@ const DevelopersPage: React.FC = () => {
           }}
           options={(runs ?? []).map((item) => ({
             value: item.id,
-            label: `${item.id} · ${item.stage} · ${item.status}`,
+            label: `${item.id} · ${stageLabel(item.stage, t)} · ${t(
+              getStatusLabelKey(waitingRunIds.has(item.id) ? 'awaiting_gate' : item.status)
+            )}`,
           }))}
         />
         <Select
@@ -264,9 +355,7 @@ const DevelopersPage: React.FC = () => {
           onChange={(event) => setRoleFilter(event.target.value)}
           options={[
             { value: 'all', label: t('developers.filter.all') },
-            ...['intake', 'researcher', 'pm', 'designer', 'architect', 'coder', 'reviewer', 'release', 'marketer', 'secretary'].map(
-              (role) => ({ value: role, label: roleLabel(role) })
-            ),
+            ...ALL_ROLES.map((role) => ({ value: role, label: roleName(role) })),
           ]}
         />
         <Select
@@ -276,7 +365,10 @@ const DevelopersPage: React.FC = () => {
           onChange={(event) => setProviderFilter(event.target.value)}
           options={[
             { value: 'all', label: t('developers.filter.all') },
-            ...providers.map((provider) => ({ value: provider, label: provider })),
+            ...providers.map((provider) => ({
+              value: provider,
+              label: provider === '' ? t('developers.not_routed_yet') : provider,
+            })),
           ]}
         />
         <Button data-action="developers.list.refresh" onClick={() => void refreshAction.run()}>
@@ -300,6 +392,50 @@ const DevelopersPage: React.FC = () => {
         </Banner>
       )}
 
+      <section className="developers-provisioning" data-testid="developers-provisioning">
+        <h2 className="developers-provisioning-title">{t('developers.provisioning.title')}</h2>
+        {provisioning === null || provisioning.length === 0 ? (
+          <p className="developers-provisioning-empty">{t('developers.provisioning.empty')}</p>
+        ) : (
+          <table className="developers-provisioning-table">
+            <thead>
+              <tr>
+                <th>{t('developers.provisioning.agent')}</th>
+                <th>{t('developers.table.role')}</th>
+                <th>{t('developers.provisioning.skills')}</th>
+                <th>{t('developers.provisioning.tools')}</th>
+                <th>{t('developers.provisioning.source')}</th>
+                <th>{t('developers.provisioning.audited')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {provisioning.map((record) => (
+                <tr key={record.agentId} data-testid="developers-provisioning-row">
+                  <td>{record.agentId}</td>
+                  <td>{roleName(record.role)}</td>
+                  <td>
+                    {record.skills.length === 0
+                      ? t('developers.provisioning.none')
+                      : record.skills.join(', ')}
+                  </td>
+                  <td>
+                    {record.tools.length === 0
+                      ? t('developers.provisioning.none')
+                      : record.tools.join(', ')}
+                  </td>
+                  <td>{record.source}</td>
+                  <td>
+                    {record.audited
+                      ? t('developers.provisioning.audited')
+                      : t('developers.provisioning.not_audited')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
       <div className="developers-budget" data-testid="developers-budget">
         <span>
           {t('developers.budget', {
@@ -315,7 +451,7 @@ const DevelopersPage: React.FC = () => {
         )}
         <span className="developers-burn" data-testid="developers-burn">
           {t('developers.burn', {
-            rate: burn === null ? t('developers.unknown') : `${Math.round(burn)} ¢/h`,
+            rate: burn === null ? t('developers.unknown') : centsPerHourLabel(Math.round(burn), t),
           })}
         </span>
         <span
@@ -324,7 +460,7 @@ const DevelopersPage: React.FC = () => {
           title={t('developers.cost.packet_def')}
         >
           {t('developers.cost.packet', {
-            value: packets === null ? '—' : `${packets.toFixed(1)} ¢`,
+            value: packets === null ? '—' : centsLabel(packets.toFixed(1), t),
           })}
         </span>
         <Button

@@ -12,3 +12,7 @@
 export * from './components';
 export * from './compounds';
 export * from './tokens';
+// CLEAN-16: the one shared radio-activation helper (pointerdown + click, once per gesture). Named export only: the
+// rest of `./v3` re-uses legacy names (`Button`, `Segmented`) and must stay behind `@warsha/ui/v3`.
+export { radioActivation } from './v3/primitives/radioActivation';
+export type { RadioActivationOptions, RadioActivationProps } from './v3/primitives/radioActivation';
