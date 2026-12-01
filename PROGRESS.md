@@ -1,3 +1,9 @@
+## CLEAN-21 — persist failed swarm subtask error text — FIXES COMPLETE (2026-12-01)
+- **Branch** `r-next/clean21-failtext` (base `8a824fc`), code commit `56239fc`, decision `D-RN-CLEAN21-1`; fast-forwarded into `r-next/integration`. `main` untouched `5f4b742`; nothing pushed/published.
+- **Judge**: attempt-d74fb0a2 PASS 100/100 on `8a824fc..56239fc` (`/home/moe/tools/judge-archive/judge-clean21.md`).
+- **Lead gates** (fresh `CARGO_TARGET_DIR=/home/moe/tools/clean21/target`, logs `/home/moe/tools/clean21/logs`): `cargo clippy --workspace --all-targets -D warnings` exit 0; `cargo test --workspace` 70 targets, 1502 passed / 0 failed / 13 ignored (was 1500; +2 new tests); `e2e_real_arabic_request_clinic_flow` x3 exit 0; `d5_swarm_engine` 11/0; fmt, policy 8/0, `git diff --check` 0. JS/TS gates not run (no JS/TS file changed).
+- **Still open**: owner native Windows WebView2 retest of CLEAN-17/19 (NOT tested here); deferred R-2 orphan repo, D-RN-CLEAN13-1 Option B, onboarding merges frozen.
+
 ## CLEAN-21 — persist failed swarm subtask error text (2026-12-01)
 - **Branch** `r-next/clean21-failtext` (base `8a824fc`), decision `D-RN-CLEAN21-1`. `main` untouched; nothing pushed/merged/published.
 - **Change**: `swarm_coding_result` now carries a masked, 2000-char-bounded `error` when `success` is false (no key on success); an errored subtask (backend `Err`, read-only violation) or a join error persists a `swarm_subtask_failed` AgentStep event; the no-op `with_message`/`with_join_error` helpers are removed. `SubtaskReceipt` unchanged. Files: `crates/warsha-pipeline/src/swarm_runtime.rs`, `crates/warsha-pipeline/tests/d5_swarm_engine.rs`.
