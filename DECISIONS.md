@@ -4110,3 +4110,12 @@ D-RN-FIX-LAUNCH-1: Hardening launch, token validation, and relay stub (P10).
   3. Join errors (task panic/cancel) in both `handle.await` sites persist `swarm_subtask_failed` with a generic masked message (`subtask task did not complete: <join error>`); `self.store` is reachable at both sites, so nothing was skipped.
   4. `with_message` / `with_join_error` removed; the join-error placeholder now reuses `failed_receipt`. `SubtaskReceipt` and the receipt shape are unchanged; no other crate touched.
 - **Tests** (`crates/warsha-pipeline/tests/d5_swarm_engine.rs`): `failed_result_persists_masked_error_text`, `errored_subtask_persists_masked_failure_event` (backend `Err` with canary + oversize, and read-only violation); `swarm_coding_results_are_durable_and_bounded` also asserts no `error` key on success. Both new tests fail on the old source (verified by swapping `swarm_runtime.rs` back).
+
+## 2026-12-01 — D-RN-CI-GLOB-1: Desktop Bundle validate step fixed for all 3 OSes
+
+- **Evidence**: failed run 46672682072 (head `6d6b3c5`), step "Validate bundles and record evidence". (a) ubuntu: `required bundle glob matched no files: .../**/warsha_*_amd64.deb` — globs are case-sensitive and Tauri names bundles after productName `Warsha` (v0.3.1 assets: `Warsha_0.3.1_amd64.deb`, `Warsha_0.3.1_amd64.AppImage`). (b) macos: dmg built and matched, but `sha=$(sha256sum ...)` under `set -euo pipefail` exited 1 silently because macOS runners ship `shasum`, not `sha256sum`.
+- **Decisions**:
+  1. Linux globs `warsha_*_amd64.{deb,AppImage}` -> `Warsha_*_amd64.{deb,AppImage}` in `.github/workflows/desktop-bundle.yml` (matrix `bundle_paths`) and `.github/workflows/release.yml` (matrix `artifacts`; same latent bug, kept in sync because desktop-bundle copies them).
+  2. Hash computed via `command -v sha256sum` with a `shasum -a 256` fallback; Linux and Windows git-bash still use `sha256sum` (identical behaviour).
+  3. Offline guard `scripts/check-bundle-globs.mjs` (`pnpm check:bundle-globs`): asserts the Warsha_ prefix on both workflows' Linux globs and the sha fallback in the validate step, with a built-in mutation self-test. Not wired into `check-engineering-policy.mjs`, which validates policy docs rather than workflows.
+- **Not run**: the workflow itself (no push/dispatch permitted); validation is static only.

@@ -14,6 +14,7 @@
     "visual:remote": "playwright test --project=remote",
     "arch": "node scripts/check-arch.mjs",
     "policy": "node scripts/check-engineering-policy.mjs",
+    "check:bundle-globs": "node scripts/check-bundle-globs.mjs",
     "versions": "node scripts/check-versions.mjs",
     "deps:single": "node scripts/check-single-version.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,json,md,css,html}\"",

@@ -68,10 +68,12 @@ jobs:
         include:
           - os: ubuntu-latest
             tauri_target: x86_64-unknown-linux-gnu
-            # Filename globs copied from release.yml desktop-build matrix (:145-147)
+            # Filename globs copied from release.yml desktop-build matrix (:235-236).
+            # Globs are case-sensitive: Tauri names bundles after productName
+            # 'Warsha', so they start with a capital W (Warsha_<ver>_amd64.deb).
             bundle_paths: |
-              apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/**/warsha_*_amd64.deb
-              apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/**/warsha_*_amd64.AppImage
+              apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/**/Warsha_*_amd64.deb
+              apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/**/Warsha_*_amd64.AppImage
           - os: macos-latest
             tauri_target: x86_64-apple-darwin
             # release.yml (:150-152) globs Warsha_*.dmg (x64) and Warsha_*_aarch64.dmg
@@ -163,7 +165,13 @@ jobs:
               matched_here=1
               count=$((count + 1))
               size=$(wc -c < "$f")
-              sha=$(sha256sum "$f" | awk '{print $1}')
+              # macOS runners ship no sha256sum (only shasum); Linux and
+              # Windows git-bash have sha256sum.
+              if command -v sha256sum >/dev/null 2>&1; then
+                sha=$(sha256sum "$f" | awk '{print $1}')
+              else
+                sha=$(shasum -a 256 "$f" | awk '{print $1}')
+              fi
               line="$f | ${size} bytes | sha256=${sha}"
               echo "$line"
               echo "$line" >> evidence/bundle-manifest.txt

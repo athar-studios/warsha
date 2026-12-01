@@ -232,8 +232,8 @@ jobs:
           - os: ubuntu-latest
             tauri_target: x86_64-unknown-linux-gnu
             artifacts: |
-              warsha_*_amd64.deb
-              warsha_*_amd64.AppImage
+              Warsha_*_amd64.deb
+              Warsha_*_amd64.AppImage
           - os: macos-latest
             tauri_target: x86_64-apple-darwin
             artifacts: |
