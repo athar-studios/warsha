@@ -154,8 +154,8 @@ in this tree; and the installers are unsigned (see [Download](#download)).
 
 ## Roadmap
 
-Warsha is versioned **0.3.1** — the desktop app and the Rust crates alike — and tagged
-[v0.3.1](https://github.com/athar-studios/warsha/releases/tag/v0.3.1). No dates are set.
+Warsha is versioned **0.4.0** — the desktop app and the Rust crates alike — and tagged
+[v0.4.0](https://github.com/athar-studios/warsha/releases/tag/v0.4.0). No dates are set.
 
 | Milestone | What it delivers | Status |
 |---|---|---|
@@ -212,7 +212,7 @@ Yes, for personal and other noncommercial use.
 Warsha uses the PolyForm Noncommercial 1.0.0 license. You can read the code, use it, change it and share it, as long as it is not for commercial purposes. For commercial use, please open an issue on this repository to reach Athar Studio. This makes Warsha "source-available", not open source in the official sense.
 
 **Can I use it now?**
-Yes — [download 0.3.1](https://github.com/athar-studios/warsha/releases/tag/v0.3.1) for Windows, macOS
+Yes — [download 0.4.0](https://github.com/athar-studios/warsha/releases/tag/v0.4.0) for Windows, macOS
 or Linux. The installers are unsigned and there is no auto-update yet, so you will download the next
 version by hand. You can also build it from source — see [docs/DEVELOPERS.md](docs/DEVELOPERS.md).
 
