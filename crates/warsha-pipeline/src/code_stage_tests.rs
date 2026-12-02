@@ -393,6 +393,25 @@ async fn fixture(
     (engine, store, dir, project)
 }
 
+async fn attach_isolated_checkout(
+    store: &Store,
+    run: &warsha_core::Run,
+    project: &Project,
+    root: &std::path::Path,
+) {
+    let checkout = crate::worktree::create_run_worktree(
+        std::path::Path::new(project.repo_path.as_deref().expect("repo")),
+        root,
+        &run.id.0.to_string(),
+        "HEAD",
+    )
+    .await
+    .expect("isolated checkout");
+    let mut run = run.clone();
+    run.worktree_path = Some(checkout.path.to_string_lossy().into_owned());
+    store.update_run(&run).await.expect("checkout persisted");
+}
+
 async fn walk_to_stage<S: SettingsProvider>(
     engine: &PipelineEngine<S>,
     run_id: warsha_core::RunId,
@@ -570,6 +589,7 @@ async fn code_stage_env_provider_receives_plan_in_prompt() {
         .await
         .expect("start run");
 
+    attach_isolated_checkout(&store, &run, &project, &dir.path().join("isolated")).await;
     let run_at_plan = walk_to_stage(&engine, run.id, Stage::PlanTasks).await;
     assert_eq!(run_at_plan.current_stage, Stage::PlanTasks);
 
@@ -1138,6 +1158,7 @@ async fn gate_c_changes_requested_reruns_coder() {
         .start_run(project.id, "Build Gate-C app")
         .await
         .expect("start run");
+    attach_isolated_checkout(&store, &run, &project, &dir.path().join("isolated")).await;
 
     // Walk run until GateC is reached
     let run_at_gate = walk_to_stage(&engine, run.id, Stage::GateC).await;
@@ -1196,4 +1217,118 @@ async fn gate_c_changes_requested_reruns_coder() {
         "reviewer must have re-executed after coder: before={}, after={}",
         reviewer_calls_before, reviewer_calls_after
     );
+}
+
+#[tokio::test]
+async fn scripted_pomodoro_files_reach_checkout_and_rejections_are_durable() {
+    let _env = crate::test_util::lock_clean_llm_env().await;
+    let html = "<!doctype html><html><body><output>25:00</output><button>Start</button><button>Pause</button><button>Reset</button><script>const alertAtZero = true;</script></body></html>";
+    let mut shapes = vec![
+        format!("```html\n{html}\n```"),
+        format!("Here is the timer\n```html index.html\n{html}\n```\nDone."),
+        format!("## index.html\n```html\n{html}\n```"),
+        format!("**index.html**\n```html\n{html}\n```"),
+        format!("```html\n<!-- index.html -->\n{html}\n```"),
+        format!("```html\n// index.html\n{html}\n```"),
+        format!("--- FILE: index.html ---\n{html}"),
+        format!("```html index.html\n{html}\n```\n```css style.css\nbody {{ color: red; }}\n```"),
+    ];
+    for path in ["path", "filename", "name"] {
+        for content in ["content", "code", "contents"] {
+            shapes
+                .push(serde_json::json!({"files":[{path:"index.html",content:html}]}).to_string());
+        }
+    }
+    shapes.push(format!(
+        "garbage sk-{} {}",
+        "a".repeat(48),
+        "é".repeat(9000)
+    ));
+    // Exercise application errors with otherwise valid provider responses too.
+    shapes.push(format!("```html\n{html}\n```"));
+    shapes.push(format!("```html\n{html}\n```"));
+    let case_count = shapes.len();
+    for (case, output) in shapes.into_iter().enumerate() {
+        let (engine, store, dir, project) = fixture(None).await;
+        let (provider, _) = ScriptedProvider::new("pomodoro-coder", &output);
+        {
+            let mut router = engine.providers.write().await;
+            router.register_provider(Box::new(provider));
+            router.set_role_routing(RoleRouting {
+                role: Role::Coder,
+                targets: vec![RoutingTarget {
+                    provider_id: "pomodoro-coder".into(),
+                    model_id: "scripted-model".into(),
+                    weight: 100,
+                }],
+                fallback_enabled: false,
+                budget_cents_per_run: None,
+            });
+        }
+        let run = engine.start_run(project.id, "a simple pomodoro timer web page: one html file with start, pause and reset buttons, a 25 minute countdown display, a clear visual alert when time is up; plain html/css/js").await.expect("start");
+        let checkout = crate::worktree::create_run_worktree(
+            std::path::Path::new(project.repo_path.as_deref().expect("repo")),
+            &dir.path().join("worktrees"),
+            &run.id.0.to_string(),
+            "HEAD",
+        )
+        .await
+        .expect("worktree");
+        let mut run = run;
+        run.worktree_path = Some(checkout.path.to_string_lossy().into_owned());
+        let absent_checkout = case == case_count - 2;
+        let write_failure = case == case_count - 1;
+        if absent_checkout {
+            run.worktree_path = None;
+        }
+        if write_failure {
+            std::fs::create_dir(checkout.path.join("index.html")).expect("blocking directory");
+        }
+        store.update_run(&run).await.expect("persist worktree");
+        walk_to_stage(&engine, run.id, Stage::PlanTasks).await;
+        let result = engine.advance_stage(run.id).await;
+        if output.starts_with("garbage") || absent_checkout || write_failure {
+            assert!(result.is_err());
+            let events = store.get_events(run.id).await.expect("events");
+            let event = events
+                .iter()
+                .find(|e| e.payload["type"] == "code_stage_rejected")
+                .expect("durable rejection");
+            assert_eq!(event.kind, warsha_core::EventKind::AgentStep);
+            let excerpt = event.payload["raw_excerpt"].as_str().expect("excerpt");
+            if output.starts_with("garbage") {
+                assert_eq!(excerpt.chars().count(), 8000);
+            } else {
+                assert!(event.payload["reason"]
+                    .as_str()
+                    .expect("reason")
+                    .contains("Apply Code stage files"));
+            }
+            assert!(!excerpt.contains(&"a".repeat(48)));
+            if output.starts_with("garbage") {
+                assert!(event.payload["len"].as_u64().expect("length") > 9000);
+            }
+            assert!(!checkout.path.join("index.html").is_file());
+            assert_eq!(
+                store.get_run(run.id).await.expect("failed run").status,
+                RunStatus::Failed
+            );
+            assert!(
+                !std::path::Path::new(project.repo_path.as_deref().expect("repo"))
+                    .join("index.html")
+                    .exists()
+            );
+        } else {
+            result.expect("Code stage succeeds");
+            let actual = std::fs::read_to_string(checkout.path.join("index.html"))
+                .expect("real checkout file");
+            assert!(actual.contains(html));
+            assert!(
+                !std::path::Path::new(project.repo_path.as_deref().expect("repo"))
+                    .join("index.html")
+                    .exists(),
+                "isolated worktree, not original branch"
+            );
+        }
+    }
 }
