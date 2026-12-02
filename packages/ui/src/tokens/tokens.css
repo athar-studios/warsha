@@ -159,6 +159,8 @@
   --warsha-size-sheet-block: 420px;
   --warsha-size-strip-item: 240px;
   --warsha-size-source-grid-min: 220px;
+  --warsha-size-artifact-preview-max: 20rem;
+  --warsha-size-artifact-preview-compact: 10rem;
 
   /* --------------------------------------------------------------- spacing */
   --warsha-space-0: 0px;
@@ -285,6 +287,8 @@
   --warsha-elevation-plate: var(--warsha-shadow-none);
   --warsha-elevation-lift: var(--warsha-shadow-md);
   --warsha-size-source-grid-min: 220px;
+  --warsha-size-artifact-preview-max: 20rem;
+  --warsha-size-artifact-preview-compact: 10rem;
 }
 
 /*

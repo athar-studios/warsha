@@ -974,7 +974,7 @@ export default function ProjectPage(): React.ReactElement {
               style={{
                 whiteSpace: 'pre-wrap',
                 overflowWrap: 'anywhere',
-                maxBlockSize: '20rem',
+                maxBlockSize: 'var(--warsha-size-artifact-preview-max)',
                 overflow: 'auto',
               }}
             >

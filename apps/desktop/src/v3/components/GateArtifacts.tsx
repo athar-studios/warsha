@@ -28,7 +28,7 @@ export function GateArtifacts({ runId, stage }: { runId?: RunId; stage: string }
             style={{
               whiteSpace: 'pre-wrap',
               overflowWrap: 'anywhere',
-              maxBlockSize: '20rem',
+              maxBlockSize: 'var(--warsha-size-artifact-preview-max)',
               overflow: 'auto',
             }}
           >
@@ -42,7 +42,7 @@ export function GateArtifacts({ runId, stage }: { runId?: RunId; stage: string }
               <>
                 <pre
                   dir="auto"
-                  style={{ whiteSpace: 'pre-wrap', maxBlockSize: '10rem', overflow: 'auto' }}
+                  style={{ whiteSpace: 'pre-wrap', maxBlockSize: 'var(--warsha-size-artifact-preview-compact)', overflow: 'auto' }}
                 >
                   {lines.slice(0, 12).join('\n')}
                 </pre>
