@@ -939,6 +939,8 @@ pub struct ProviderRecord {
     pub last_test_error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_stored_key: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_read_error: Option<String>,
 }
 
 impl From<StoredProvider> for ProviderRecord {
@@ -952,6 +954,7 @@ impl From<StoredProvider> for ProviderRecord {
             last_test_at: provider.last_test_at,
             last_test_error: provider.last_test_error,
             has_stored_key: None,
+            key_read_error: None,
         }
     }
 }

@@ -18,9 +18,19 @@ impl WarshaRpc {
             .map_err(|e| ErrorObject::owned(-32000, e.to_string(), None::<()>))?;
         let mut records = Vec::with_capacity(stored.len());
         for provider in stored {
-            let has_stored_key = provider_has_stored_key(&self.state.secrets, &provider.name).await;
+            let (has_stored_key, read) = tokio::join!(
+                provider_has_stored_key(&self.state.secrets, &provider.name),
+                tokio::time::timeout(KEYCHAIN_TIMEOUT, self.state.secrets.load(&provider.name))
+            );
             let mut record = ProviderRecord::from(provider);
             record.has_stored_key = has_stored_key;
+            if let Ok(Err(error)) = read {
+                if error.is_stored_key_unreadable() {
+                    record.has_stored_key = None;
+                    record.key_read_error =
+                        Some(warsha_providers::STORED_KEY_UNREADABLE.to_string());
+                }
+            }
             records.push(record);
         }
         Ok(records)
@@ -32,15 +42,9 @@ impl WarshaRpc {
         name: String,
     ) -> RpcResult<AuthStatus> {
         self.authorize(ext, "providers.auth_status").await?;
-        let secret = self
-            .state
-            .secrets
-            .load(&format!("integration:{name}"))
-            .await;
-        if secret.is_ok() {
-            Ok(AuthStatus::Authenticated)
-        } else {
-            Ok(AuthStatus::Unauthenticated)
+        match provider_has_stored_key(&self.state.secrets, &name).await {
+            Some(true) => Ok(AuthStatus::Authenticated),
+            _ => Ok(AuthStatus::Unauthenticated),
         }
     }
 
@@ -88,6 +92,11 @@ impl WarshaRpc {
         name: String,
     ) -> RpcResult<()> {
         self.authorize(ext, "providers.disconnect").await?;
+        self.state
+            .secrets
+            .delete(&name)
+            .await
+            .map_err(|e| provider_refusal(e.to_string()))?;
         self.state
             .secrets
             .delete(&format!("integration:{name}"))
@@ -247,11 +256,21 @@ impl WarshaRpc {
                 provider.kind
             );
             self.persist_provider_test_outcome(&name, false, tested_at, Some(&reason))
-                .await;
+                .await?;
             return Err(provider_refusal(reason));
         };
         let key = match self.state.secrets.load(&name).await {
             Ok(k) => k,
+            Err(e) if e.is_stored_key_unreadable() => {
+                let reason = e.to_string();
+                self.persist_provider_test_outcome(&name, false, tested_at, Some(&reason))
+                    .await?;
+                return Err(ErrorObject::owned(
+                    -32001,
+                    reason,
+                    Some("stored_key_unreadable"),
+                ));
+            }
             Err(e) => {
                 if let Some(fallback) = warsha_providers::fallback_store() {
                     match fallback.load(&name).await {
@@ -266,7 +285,7 @@ impl WarshaRpc {
                                 tested_at,
                                 Some(&reason),
                             )
-                            .await;
+                            .await?;
                             return Err(provider_refusal(reason));
                         }
                     }
@@ -275,7 +294,7 @@ impl WarshaRpc {
                         "the API key for {name} could not be read from the OS keychain: {e}"
                     );
                     self.persist_provider_test_outcome(&name, false, tested_at, Some(&reason))
-                        .await;
+                        .await?;
                     return Err(provider_refusal(reason));
                 }
             }
@@ -296,14 +315,14 @@ impl WarshaRpc {
         {
             let scrubbed = warsha_providers::scrub_key(&reason, &key);
             self.persist_provider_test_outcome(&name, false, tested_at, Some(&scrubbed))
-                .await;
+                .await?;
             return Err(provider_refusal(scrubbed));
         }
 
         let mut health = probe_endpoint(&endpoint, &key).await;
         if health.healthy {
             self.persist_provider_test_outcome(&name, true, tested_at, None)
-                .await;
+                .await?;
             self.state.providers.write().await.reset_cooldown(&name);
             return Ok(health);
         }
@@ -315,7 +334,7 @@ impl WarshaRpc {
         let reason = warsha_providers::scrub_key(&raw_reason, &key);
         health.error = Some(reason.clone());
         self.persist_provider_test_outcome(&name, false, tested_at, Some(&reason))
-            .await;
+            .await?;
         warn!("provider {name} failed its connection test: {reason}");
         Err(ErrorObject::owned(-32000, reason, Some(health)))
     }
