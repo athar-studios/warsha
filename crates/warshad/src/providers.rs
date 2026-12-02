@@ -129,6 +129,11 @@ pub fn keychain_credentials(name: &str) -> CredentialsRef {
 /// adapter can be invented around that.
 #[async_trait]
 pub trait ProviderFactory: Send + Sync + fmt::Debug {
+    /// Whether adapters built by this factory use real provider credentials.
+    fn requires_credentials(&self) -> bool {
+        true
+    }
+
     /// The adapter for `provider`, or why there is none.
     async fn build(&self, provider: &StoredProvider) -> Result<Box<dyn ChatProvider>>;
 }
@@ -252,6 +257,10 @@ impl MockProviderFactory {
 
 #[async_trait]
 impl ProviderFactory for MockProviderFactory {
+    fn requires_credentials(&self) -> bool {
+        false
+    }
+
     async fn build(&self, provider: &StoredProvider) -> Result<Box<dyn ChatProvider>> {
         // The row's own name is the adapter id, exactly as the keychain factory
         // registers it, so a routing that names the provider resolves the same way

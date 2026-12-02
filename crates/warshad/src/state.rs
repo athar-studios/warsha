@@ -22,6 +22,7 @@ pub const SECRET_KEY_NAMES: &[&str] = &[
 
 pub fn scrub_event_payload(payload: &mut serde_json::Value, auth_token: &str) {
     scrub_value(payload, auth_token);
+    crate::provider_credentials::normalize_failure_payload(payload);
 }
 
 fn scrub_value(value: &mut serde_json::Value, auth_token: &str) {
