@@ -2,7 +2,14 @@ import { act, render, screen } from '@testing-library/react';
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { matchRoute, normalizePath, RouteOutlet, RouterProvider, useNavigate, useRoute } from './index';
+import {
+  matchRoute,
+  normalizePath,
+  RouteOutlet,
+  RouterProvider,
+  useNavigate,
+  useRoute,
+} from './index';
 
 describe('hash router', () => {
   it('normalizes hashes and pathnames', () => {
@@ -43,6 +50,35 @@ describe('hash router', () => {
     const settings = matchRoute('/settings/models');
     expect(settings?.route.area).toBe('settings');
     expect(settings?.params).toEqual({ section: 'models' });
+  });
+
+  it('matches a run link without a tab and with a tab (failed-run Open target)', () => {
+    const bare = matchRoute('/p/proj-1/r/run-1');
+    expect(bare?.route.area).toBe('bench');
+    expect(bare?.params).toEqual({ projectId: 'proj-1', runId: 'run-1' });
+    expect(matchRoute('/p/proj-1/r/run-1/overview')?.route.area).toBe('bench');
+  });
+
+  it('boots from a hash-routed run link without rendering Page not found', () => {
+    window.location.hash = '#/p/proj-1/r/run-1';
+    try {
+      function Probe(): React.ReactElement {
+        const { area, params } = useRoute();
+        return (
+          <span data-testid="probe">
+            {area}:{params.runId}
+          </span>
+        );
+      }
+      render(
+        <RouterProvider>
+          <Probe />
+        </RouterProvider>
+      );
+      expect(screen.getByTestId('probe').textContent).toBe('bench:run-1');
+    } finally {
+      window.location.hash = '';
+    }
   });
 
   it('renders matching route in RouterProvider and updates on navigate', () => {

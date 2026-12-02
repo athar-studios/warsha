@@ -1,4 +1,13 @@
 export default {
+  'home.retrying': 'جارٍ إعادة المحاولة…',
+  'home.retry_started': 'بدأت إعادة المحاولة. يعمل الفريق على مشروعك الآن.',
+  'home.failure_count': '{count} محاولات متعثّرة',
+  'home.errors.git_missing':
+    'برنامج Git غير مثبّت أو غير متاح. ثبّته ثم أعد تشغيل ورشة وحاول مجددًا.',
+  'home.git_download': 'تنزيل Git',
+  'home.errors.provider_no_credentials':
+    'لا توجد بيانات اعتماد فعّالة لأحد المزوّدين المحدّدين. أضفها في الإعدادات ← النماذج والمزوّدين.',
+
   'home.title': 'الرئيسية',
   'home.greeting': 'أهلًا، ماذا نبني اليوم؟',
   'home.help': 'صِف فكرتك بكلماتك، وسيخطّط الفريق ويبني ويختبر، ويعود إليك عند كل قرار مهم.',
@@ -10,6 +19,8 @@ export default {
   'home.provider_warning.title': 'تسجيل دخول المزوّد المحفوظ يحتاج إلى انتباه',
   'home.provider_warning.body':
     'تعذّر استخدام تسجيل الدخول المحفوظ لـ {name} — سجّل الدخول مجددًا في الإعدادات ← النماذج والمزوّدين.',
+  'home.provider_warning.missing_credentials':
+    'لا توجد بيانات اعتماد فعّالة للمزوّد {name}. أضفها في الإعدادات ← النماذج والمزوّدين.',
   'home.provider_warning.proceed': 'المتابعة رغم ذلك',
   'home.provider_warning.open_settings': 'فتح الإعدادات ← النماذج والمزوّدين',
   'home.provider_warning.start_blocked':
@@ -111,8 +122,7 @@ export default {
   'home.source.github_connected': 'GitHub متصل',
   'home.source.github_link_unconnected_note':
     'حساب GitHub غير متصل. المستودعات العامة تعمل دون تسجيل دخول، بينما تتطلّب المستودعات الخاصة ربط GitHub من الإعدادات ← التكاملات أولًا.',
-  'home.source.github_not_connected_title':
-    'اربط حسابك في GitHub من الإعدادات ← التكاملات أولًا.',
+  'home.source.github_not_connected_title': 'اربط حسابك في GitHub من الإعدادات ← التكاملات أولًا.',
   'home.source.github_not_connected_body':
     'يتطلّب إنشاء مستودع GitHub جديد ربط رمز وصول صالح لحسابك.',
   'home.source.github_settings_cta': 'فتح إعدادات التكاملات',

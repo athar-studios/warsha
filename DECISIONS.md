@@ -20,6 +20,13 @@
 - Keep capture handlers untouched; test real Home Start pointerdown/up/click with the fallback mounted, including rejected HTTP 401. Synthetic jsdom events do not exercise trusted geometric hit-testing or prove Linux native layout behavior. Existing missing-provider-key warning tests remain enabled.
 - Limits: no fresh native Rust build or direct Wayland/Windows verification; used the actual released binary instead. Native missing-key clone omits encrypted provider files; Start inserted a project/run and navigated to a visible provider 503 failure, not the owner's 401 state. Private scratch under `/home/moe/tools/e2e-dead`; no shared profile writes. Native runs used the seeded configured provider (and reached its 503); automated tests use mocks, not real model APIs. Root cause of the whole-window defect remains open.
 - Capacity merges implementation/review/verification in this agent, explicitly recorded in ignored run state; not independent acceptance. Owner's gates unchanged; no push/main changes.
+## D-RN-E2E-UI-1 — project-scoped failures and honest decision UI (2026-12-02)
+
+- Failed-run links target the registered Overview route; legacy tab-less run URLs are registered. Failure cards are derived once per project and superseded by a newer run. Inbox and Frame use a common waiting-decision selector and shared locally-decided IDs.
+- Prospective repair: retry pending/success/error feedback; bounded, scrollable later-gate artifacts with collapsed expansion; preserve readableBrief for Gate A; actionable Git download and provider settings links; optional preflight adapters with no dependency on backend integration. Typed error discriminators and legacy credential strings are localized. Distinct missing-credential copy preserves the existing unhealthy-login catalog contract.
+- Locally answered IDs persist across page navigation/reload to suppress lagging daemon snapshots, and reset only on client identity change. Common selector drives Inbox list/empty state and Frame count.
+- Historical overlap stop was based on basename-only process observation, not an absolute-path write. Lead clarified the worker was in sibling e2e-linux-dead; checkpoint 3 is preserved and the inference retracted in checkpoint 4.
+- Process failure: implementation preceded the required plan checkpoint and explicit role-merge record. Stopped under ENGINEERING_POLICY.md §5; no retrospective checkpoints or independent review claims. Current partial state is recorded in bridge-io/policy/2026-12-02-e2e-ui-batch/state.json. No acceptance, merge or push.
 
 ## D-RN-CLEAN19-1 — geometric radio fallback requires the radio in the hit-test stack and no legitimate cover above it (2026-12-01)
 

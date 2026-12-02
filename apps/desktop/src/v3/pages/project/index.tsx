@@ -47,6 +47,7 @@ import { useClient } from '../../app/ClientContext';
 import { useDataReady } from '../../app/DataReadyContext';
 import { useDensity } from '../../app/DensityContext';
 import { notify } from '../../app/toast';
+import { GateArtifacts } from '../../components/GateArtifacts';
 import { getEventKey } from '../../copy/events';
 import {
   getGateQuestionKey,
@@ -65,6 +66,7 @@ import {
   useRuns,
 } from '../../data';
 import { clearInterviewEntry, hasInterviewEntry } from '../../data/interviewEntry';
+import { isMissingProviderCredentials } from '../../data/rpcErrors';
 import { applyCancelledRun, applyOptimisticCancel } from '../../data/runUpdates';
 import { useRoute } from '../../router';
 import { RunModeChip, toRunModeChip } from '../bench/components/RunModeChip';
@@ -309,16 +311,26 @@ export function extractTestArtifacts(
 
 // Presentation only: preserve authored content as escaped text, not executable HTML.
 export function readableBrief(content: string): string {
-  return content.split('\n')
-    .filter((line) => !/^\s*(?:\*\*)?(?:Project ID|Run ID|Version|Created|Updated|Gate A Signed Off)(?:\*\*)?\s*:/i.test(line))
+  return content
+    .split('\n')
+    .filter(
+      (line) =>
+        !/^\s*(?:\*\*)?(?:Project ID|Run ID|Version|Created|Updated|Gate A Signed Off)(?:\*\*)?\s*:/i.test(
+          line
+        )
+    )
     .filter((line) => !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line))
-    .map((line) => line
-      .replace(/^\s{0,3}#{1,6}\s+/, '')
-      .replace(/^\s*>\s?/, '')
-      .replace(/^\s*[-*+]\s+/, '')
-      .replace(/\*\*([^\n]+?)\*\*/g, '$1')
-      .replace(/`([^`]+)`/g, '$1'))
-    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    .map((line) =>
+      line
+        .replace(/^\s{0,3}#{1,6}\s+/, '')
+        .replace(/^\s*>\s?/, '')
+        .replace(/^\s*[-*+]\s+/, '')
+        .replace(/\*\*([^\n]+?)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export default function ProjectPage(): React.ReactElement {
@@ -339,6 +351,7 @@ export default function ProjectPage(): React.ReactElement {
   const budgetResult = useBudget(projectId);
   const previewResult = usePreview(projectId);
   const artifactsResult = useArtifacts(runId);
+  const gateBrief = artifactsResult.data?.find((artifact) => artifact.name === 'brief');
   const eventsResult = useRunEvents(runId);
 
   const seenStageEvents = useRef(new Set<string>());
@@ -370,7 +383,6 @@ export default function ProjectPage(): React.ReactElement {
     }
   }, [eventsResult.data, runId, reloadRuns, reloadGates, reloadArtifacts, reloadBudget]);
 
-  const gateBrief = artifactsResult.data?.find((artifact) => artifact.name === 'brief');
   const hasRunEndingCapability = canEndRuns(capabilities);
 
   // Local UI state
@@ -390,13 +402,17 @@ export default function ProjectPage(): React.ReactElement {
     setSecretarySheetOpen(entered);
     if (client?.interviewStatus && projectId) {
       const read = (attempt: number): void => {
-        void client.interviewStatus(projectId as ProjectId).then((state) => {
-          if (active && state) setSecretarySheetOpen(true);
-        }).catch(() => {
-          // One quiet retry: a first refusal must not leave the owner without the sheet.
-          // The secretary entry still permits an explicit retry after that.
-          if (active && attempt === 0) retryTimer = setTimeout(() => read(1), INTERVIEW_STATUS_RETRY_MS);
-        });
+        void client
+          .interviewStatus(projectId as ProjectId)
+          .then((state) => {
+            if (active && state) setSecretarySheetOpen(true);
+          })
+          .catch(() => {
+            // One quiet retry: a first refusal must not leave the owner without the sheet.
+            // The secretary entry still permits an explicit retry after that.
+            if (active && attempt === 0)
+              retryTimer = setTimeout(() => read(1), INTERVIEW_STATUS_RETRY_MS);
+          });
       };
       read(0);
     }
@@ -923,7 +939,13 @@ export default function ProjectPage(): React.ReactElement {
                   color: 'var(--w-text-muted)',
                 }}
               >
-                <bdi dir="auto">{retryHint.startsWith('project.') ? t(retryHint) : retryHint}</bdi>
+                <bdi dir="auto">
+                  {isMissingProviderCredentials(retryHint)
+                    ? t('home.errors.provider_no_credentials')
+                    : retryHint.startsWith('project.')
+                      ? t(retryHint)
+                      : retryHint}
+                </bdi>
               </div>
             ) : null}
           </div>
@@ -946,13 +968,20 @@ export default function ProjectPage(): React.ReactElement {
             {t(getGateQuestionKey(extractGateCode(pendingGate.stage)))}
           </h2>
 
-          {pendingGate.stage === 'gate_a' && gateBrief?.content && (
+          {pendingGate.stage === 'gate_a' && gateBrief?.content ? (
             <pre
               className="v3-project-gate-brief"
-              style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+              style={{
+                whiteSpace: 'pre-wrap',
+                overflowWrap: 'anywhere',
+                maxBlockSize: '20rem',
+                overflow: 'auto',
+              }}
             >
               <bdi dir="auto">{readableBrief(gateBrief.content)}</bdi>
             </pre>
+          ) : (
+            <GateArtifacts runId={currentRun?.id} stage={pendingGate.stage} />
           )}
 
           {hasRunEndingCapability && changesOpen && (

@@ -1,4 +1,13 @@
 export default {
+  'home.retrying': 'Retrying…',
+  'home.retry_started': 'Retry started. The team is working on your project.',
+  'home.failure_count': '{count} failed attempts',
+  'home.errors.git_missing':
+    'Git is not installed or available. Install Git, then restart Warsha and try again.',
+  'home.git_download': 'Download Git',
+  'home.errors.provider_no_credentials':
+    'A routed provider has no active credentials. Add its credentials in Settings → Models & providers.',
+
   'home.title': 'Home',
   'home.greeting': 'Hello, what are we building today?',
   'home.help':
@@ -10,7 +19,10 @@ export default {
   'home.estimate.line': 'Estimated cost for this run: ${min}–${max} (estimated)',
   'home.provider_add': 'Add a provider first',
   'home.provider_warning.title': 'Saved provider login needs attention',
-  'home.provider_warning.body': "The saved login for {name} doesn't work — log in again in Settings → Models & providers.",
+  'home.provider_warning.body':
+    "The saved login for {name} doesn't work — log in again in Settings → Models & providers.",
+  'home.provider_warning.missing_credentials':
+    'The provider {name} has no active credentials. Add credentials in Settings → Models & providers.',
   'home.provider_warning.proceed': 'Proceed anyway',
   'home.provider_warning.open_settings': 'Open Settings → Models & providers',
   'home.provider_warning.start_blocked':
