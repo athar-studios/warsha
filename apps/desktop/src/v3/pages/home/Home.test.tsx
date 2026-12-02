@@ -16,6 +16,7 @@ import type {
 } from '@warsha/client';
 import { createClient } from '@warsha/client';
 import { I18nProvider } from '@warsha/i18n/v3';
+import { useRadioGeometryFallback } from '@warsha/ui/v3';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,11 +33,13 @@ import HomePage, {
   computeMiniSegments,
   computeProjectStatus,
   deriveProjectName,
+  NewProjectDialog,
   findCoordinatorModel,
   findDefaultBudget,
 } from './index';
 
 function RouteInspector(): React.ReactElement {
+  useRadioGeometryFallback();
   const { pathname } = useRoute();
   return <div data-testid="route-inspector">{pathname}</div>;
 }
@@ -161,9 +164,7 @@ function makeMockClient(overrides: Partial<WarshaClient> = {}): WarshaClient {
     getGithubStatus: vi.fn().mockResolvedValue({ configured: false, source: null }),
     repoStatus: vi.fn().mockResolvedValue({ exists: false, isRepo: false, hasHead: false }),
     prepareExistingFolder: vi.fn(async (path: string) => ({ repoPath: path })),
-    prepareProjectFolder: vi
-      .fn()
-      .mockResolvedValue({ repoPath: '/tmp/prepared-projects/my-app' }),
+    prepareProjectFolder: vi.fn().mockResolvedValue({ repoPath: '/tmp/prepared-projects/my-app' }),
     cloneProjectRepo: vi.fn().mockResolvedValue({
       repoPath: '/tmp/cloned/warsha-repo',
       repoUrl: 'https://github.com/acme/warsha-repo',
@@ -180,7 +181,7 @@ function makeMockClient(overrides: Partial<WarshaClient> = {}): WarshaClient {
 
 async function renderHome(
   options: {
-    client?: WarshaClient;
+    client?: WarshaClient | null;
     locale?: 'ar' | 'en';
     mode?: 'simple' | 'developers';
     providerAvailable?: boolean;
@@ -198,7 +199,7 @@ async function renderHome(
     utils = render(
       <ClientProvider client={client}>
         <CapabilitiesProvider
-          client={client}
+          client={client ?? undefined}
           initialCapabilities={{
             daemon: true,
             provider: providerAvailable,
@@ -232,6 +233,52 @@ async function renderHome(
 
   return { ...utils, client };
 }
+
+describe('unavailable daemon submission', () => {
+  it('shows an error banner when the daemon rejects Start with 401', async () => {
+    const client = makeMockClient({
+      createProject: vi.fn().mockRejectedValue(new Error('HTTP 401 Unauthorized')),
+    });
+    await renderHome({ client, locale: 'en' });
+    fireEvent.change(document.getElementById('home-idea-input') as HTMLTextAreaElement, {
+      target: { value: 'Build a tiny todo app' },
+    });
+    const start = screen.getByTestId('home-start-button');
+    fireEvent.pointerDown(start, { button: 0 });
+    fireEvent.pointerUp(start, { button: 0 });
+    fireEvent.click(start, { detail: 1 });
+    await waitFor(() => expect(screen.getByTestId('home-composer-error')).toHaveTextContent(/401/));
+    expect(client.createProject).toHaveBeenCalledTimes(1);
+    expect(client.startRun).not.toHaveBeenCalled();
+  });
+
+  it('shows a composer banner when Start is invoked without a client', async () => {
+    await renderHome({ client: null, locale: 'en', providerAvailable: true });
+    fireEvent.change(document.getElementById('home-idea-input') as HTMLTextAreaElement, {
+      target: { value: 'Build a tiny todo app' },
+    });
+    fireEvent.click(screen.getByTestId('home-start-button'));
+    await waitFor(() =>
+      expect(screen.getByTestId('home-composer-error')).toHaveTextContent(/daemon/i)
+    );
+  });
+
+  it('keeps the new-project dialog open and shows an error instead of succeeding without a client', async () => {
+    const onClose = vi.fn();
+    render(
+      <I18nProvider initialLocale="en">
+        <RouterProvider initialPath="/">
+          <NewProjectDialog open onClose={onClose} />
+        </RouterProvider>
+      </I18nProvider>
+    );
+    const textarea = screen.getByRole('textbox', { name: /idea/i });
+    fireEvent.change(textarea, { target: { value: 'Build a tiny todo app' } });
+    fireEvent.click(screen.getByTestId('new-project-submit-btn'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/daemon/i));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
 
 describe('Home helpers', () => {
   it('derives project name from the first line up to 60 chars', () => {
@@ -356,7 +403,9 @@ describe('HomePage', () => {
     expect(startBtn.getAttribute('data-variant')).toBe('primary');
 
     await act(async () => {
-      fireEvent.click(startBtn);
+      fireEvent.pointerDown(startBtn, { button: 0 });
+      fireEvent.pointerUp(startBtn, { button: 0 });
+      fireEvent.click(startBtn, { detail: 1 });
       await Promise.resolve();
     });
 
@@ -414,7 +463,9 @@ describe('HomePage', () => {
 
     const startBtn = screen.getByTestId('home-start-button');
     await act(async () => {
-      fireEvent.click(startBtn);
+      fireEvent.pointerDown(startBtn, { button: 0 });
+      fireEvent.pointerUp(startBtn, { button: 0 });
+      fireEvent.click(startBtn, { detail: 1 });
       await Promise.resolve();
     });
 
@@ -437,7 +488,9 @@ describe('HomePage', () => {
   it('reloads projects and navigates only after interviewStart completes', async () => {
     let listCount = 0;
     let finishStart: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => { finishStart = resolve; });
+    const started = new Promise<void>((resolve) => {
+      finishStart = resolve;
+    });
     const client = makeMockClient({
       listProjects: vi.fn().mockImplementation(async () => {
         listCount++;
@@ -471,8 +524,13 @@ describe('HomePage', () => {
     );
     expect(listCount).toBeGreaterThan(1);
     expect(screen.getByTestId('route-inspector').textContent).toBe('/');
-    await act(async () => { finishStart?.(); await started; });
-    await waitFor(() => expect(screen.getByTestId('route-inspector').textContent).toBe('/p/proj-interview'));
+    await act(async () => {
+      finishStart?.();
+      await started;
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('route-inspector').textContent).toBe('/p/proj-interview')
+    );
     // D-RN-UI-R5: the project page opens the secretary sheet on this hint.
     expect(hasInterviewEntry('proj-interview')).toBe(true);
     clearInterviewEntry('proj-interview');
@@ -549,7 +607,7 @@ describe('HomePage', () => {
     await waitFor(() => {
       expect(window.localStorage.getItem('warsha.default_budget_usd')).toBe('50');
     });
-    expect(client.recordPreference).not.toHaveBeenCalled();
+    expect(client?.recordPreference).not.toHaveBeenCalled();
     window.localStorage.removeItem('warsha.default_budget_usd');
 
     const modelsBtn = document.querySelector(
@@ -1344,8 +1402,8 @@ describe('HomePage provider health gating & error honesty (CLEAN-6 DEFECT 2)', (
 
     const warning = screen.getByTestId('home-provider-warning');
     // RN-1: warning now includes last_test_error in parentheses
-    expect(warning.textContent).toContain("open_router (401 Unauthorized)");
-    expect(warning.textContent).toContain("The saved login for");
+    expect(warning.textContent).toContain('open_router (401 Unauthorized)');
+    expect(warning.textContent).toContain('The saved login for');
     const bdi = warning.querySelector('bdi[dir="ltr"]');
     expect(bdi?.textContent).toBe('open_router');
 
