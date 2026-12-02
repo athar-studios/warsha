@@ -873,6 +873,7 @@ export interface ProviderConfig {
   last_test_error?: string | null;
   /** True when the daemon finds a non-empty key stored for this provider in the OS keychain. */
   has_stored_key?: boolean | null;
+  key_read_error?: string | null;
 }
 
 export interface RoutingTargetConfig {

@@ -95,6 +95,8 @@ export default {
   'settings.providers.add': 'Add provider',
   'settings.providers.empty.title': 'No providers configured yet',
   'settings.providers.empty.desc': 'Add an AI provider to get started with your team.',
+  'settings.providers.test.never': 'Not tested yet',
+  'settings.providers.auth.unreadable': 'Key unreadable — re-enter it',
   'settings.providers.test': 'Test connection',
   'settings.providers.test.ok': 'Connection OK',
   'settings.providers.test.fail': 'Test failed',
