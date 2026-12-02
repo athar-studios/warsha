@@ -5,6 +5,7 @@ use warsha_providers::{InMemorySecretStore, OneClickProvider};
 mod clean1_swarm;
 mod project_source;
 
+mod e2e_backend_batch;
 mod runs_resume;
 
 mod runs_start_budget;

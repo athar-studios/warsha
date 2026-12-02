@@ -15,6 +15,9 @@ impl WarshaRpc {
         budget_cents: Option<u64>,
     ) -> RpcResult<Run> {
         self.authorize(ext, "runs.start").await?;
+        // Fail fast, before any run row: a role routed only to providers with no
+        // credentials cannot get past Idea (D-RN-E2E-BACKEND-1).
+        self.require_idea_credentials().await?;
         let run_mode = run_mode
             .and_then(|m| warsha_core::RunMode::from_str(&m).ok())
             .unwrap_or_default();
@@ -139,6 +142,14 @@ impl WarshaRpc {
                         .pipeline
                         .cancel_run(run.id, Some("worktree creation failed".to_string()))
                         .await;
+                    if matches!(
+                        &error,
+                        warsha_pipeline::worktree::WorktreeError::Io(io)
+                            if io.kind() == std::io::ErrorKind::NotFound
+                    ) && !crate::git_preflight::probe_git().await.git_available
+                    {
+                        return Err(crate::git_preflight::git_missing_error());
+                    }
                     return Err(ErrorObject::owned(
                         -32000,
                         format!(

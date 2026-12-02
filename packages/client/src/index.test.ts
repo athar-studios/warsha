@@ -3433,6 +3433,20 @@ describe('R-EXT-2 run_finished and MCP call decoders', () => {
 });
 
 describe('project source options client methods', () => {
+  it('calls the typed read-only preflight RPCs', async () => {
+    const git = { git_available: false, git_version: null };
+    fetchMock.mockResolvedValueOnce(okResponse(git));
+    expect(await client.getGitStatus()).toEqual(git);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:8080/rpc',
+      expect.objectContaining({ body: expect.stringContaining('"method":"projects.git_status"') })
+    );
+    const report = { ok: true, upstream_credentials_verified: false, roles: [], providers: [] };
+    fetchMock.mockResolvedValueOnce(okResponse(report));
+    expect(await client.rolesPreflight(['intake'])).toEqual(report);
+    expect(sentParams(1)).toEqual({ roles: ['intake'] });
+  });
+
   it('getGithubStatus calls projects.github_status and decodes response', async () => {
     fetchMock.mockResolvedValueOnce(okResponse({ configured: true, source: 'integrations' }));
 

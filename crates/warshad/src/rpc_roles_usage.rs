@@ -430,11 +430,19 @@ impl WarshaRpc {
             .await
             .map_err(|e| ErrorObject::owned(-32000, e.to_string(), None::<()>))?;
         if let Some(run) = runs.first() {
+            // The project's spend is the sum over every run, not the newest run's
+            // own figure (which restarts at 0 for each new run). The cap stays
+            // per-run: `remaining_cents` is measured against the newest run only.
+            let project_spent = runs
+                .iter()
+                .fold(0u64, |total, r| total.saturating_add(r.spent_cents));
             Ok(BudgetStatus {
                 project_id,
                 budget_cents: run.budget_cents,
-                spent_cents: run.spent_cents,
+                spent_cents: project_spent,
                 remaining_cents: run.budget_cents.map(|b| b.saturating_sub(run.spent_cents)),
+                project_spent_cents: project_spent,
+                run_spent_cents: run.spent_cents,
             })
         } else {
             let pending_cents = PENDING_PROJECT_BUDGETS
@@ -446,6 +454,8 @@ impl WarshaRpc {
                 budget_cents: pending_cents,
                 spent_cents: 0,
                 remaining_cents: pending_cents,
+                project_spent_cents: 0,
+                run_spent_cents: 0,
             })
         }
     }

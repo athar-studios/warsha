@@ -1,3 +1,11 @@
+## D-RN-E2E-BACKEND-1 — daemon-local first-run preflights and cumulative project spend (2026-12-02)
+- `projects.git_status` probes `git --version`; unavailable Git is `-32000` with `data.kind="git_missing"`. Tests inject a command path directly, not a public daemon config option or global PATH mutation.
+- `budget.show.spent_cents` and `project_spent_cents` sum every run; `run_spent_cents`, budget and remaining headroom retain newest-run semantics. No store schema migration.
+- `roles.preflight` reports local stored-key and last-test evidence. It does not probe endpoints or verify a gateway's upstream keys (`upstream_credentials_verified=false`). A local key does NOT prove the gateway holds OpenRouter credentials. Unknown reads do not block. Local keyless providers are allowed. Idea is refused before a run row only when all its targets are known credential-blocked; valid fallback targets remain usable.
+- Upstream “No active credentials” text is normalized at the shared daemon event-scrubbing boundary (streamed and historical events), not by editing the pipeline lane. Persisted pipeline events remain unchanged; pipeline-side normalization is intentionally not edited by this lane.
+- Offline mock factories explicitly declare `requires_credentials=false`; production defaults true. This preserves no-real-key restart integration tests without special-casing configured provider names.
+- Scope correction: removed only this session's pipeline and CLI edits and public git_program configuration. No commit/push per correction request. Implementer also executes checks (explicit role merge); no independent reviewer/verifier acceptance is claimed.
+
 ## D-RN-CLEAN19-1 — geometric radio fallback requires the radio in the hit-test stack and no legitimate cover above it (2026-12-01)
 
 - **Defect** (external verification of CLEAN-18; introduced by CLEAN-17 commit `9fa0971`, `D-RN-CLEAN17-1`): on the Settings page at viewport 1440x500, clicking the Inbox/project button in the sticky toolbar (or empty toolbar space) activated a `button[role=radio]` of a hidden setting that had scrolled underneath the toolbar and flipped the app language en<->ar.

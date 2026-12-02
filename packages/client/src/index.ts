@@ -2916,6 +2916,16 @@ export class WarshaClient
     return decodeProjectSummary(row);
   }
 
+  /** Read-only local Git probe. */
+  async getGitStatus(): Promise<GitStatus> {
+    return this.rpc<GitStatus>('projects.git_status');
+  }
+
+  /** Local credential evidence only; gateway upstream credentials are not verified. */
+  async rolesPreflight(roles?: string[]): Promise<RolesPreflight> {
+    return this.rpc<RolesPreflight>('roles.preflight', { roles: roles ?? null });
+  }
+
   async getGithubStatus(): Promise<GithubStatus> {
     const row = await this.rpc<unknown>('projects.github_status');
     return decodeGithubStatus(row);
@@ -5054,4 +5064,31 @@ export function subscribeEvents(options: SubscribeEventsOptions): EventSubscript
 
 export function createClient(baseUrl: string, token: string): WarshaClient {
   return new WarshaClient(baseUrl, token);
+}
+
+/** Wire DTOs for the read-only first-run preflights. */
+export interface GitStatus {
+  git_available: boolean;
+  git_version: string | null;
+}
+export interface ProviderPreflight {
+  provider_id: string;
+  status: 'ok' | 'no_credentials' | 'unknown' | 'not_configured';
+  key_required: boolean;
+  has_stored_key: boolean | null;
+  last_test_ok: boolean | null;
+  last_test_error: string | null;
+  message: string | null;
+}
+export interface RolesPreflight {
+  upstream_credentials_verified: boolean;
+  ok: boolean;
+  roles: Array<{
+    role: string;
+    ok: boolean;
+    blocking_provider: string | null;
+    message: string | null;
+    provider_ids: string[];
+  }>;
+  providers: ProviderPreflight[];
 }
