@@ -25,7 +25,7 @@ import { DataReadyProvider, useDataReady } from '../../app/DataReadyContext';
 import { DensityProvider } from '../../app/DensityContext';
 import { clearToastListeners } from '../../app/toast';
 import { clearInterviewEntry, hasInterviewEntry } from '../../data/interviewEntry';
-import { RouterProvider, useRoute } from '../../router';
+import { matchRoute, RouterProvider, useRoute } from '../../router';
 
 import HomePage, {
   buildNeedsYou,
@@ -161,9 +161,7 @@ function makeMockClient(overrides: Partial<WarshaClient> = {}): WarshaClient {
     getGithubStatus: vi.fn().mockResolvedValue({ configured: false, source: null }),
     repoStatus: vi.fn().mockResolvedValue({ exists: false, isRepo: false, hasHead: false }),
     prepareExistingFolder: vi.fn(async (path: string) => ({ repoPath: path })),
-    prepareProjectFolder: vi
-      .fn()
-      .mockResolvedValue({ repoPath: '/tmp/prepared-projects/my-app' }),
+    prepareProjectFolder: vi.fn().mockResolvedValue({ repoPath: '/tmp/prepared-projects/my-app' }),
     cloneProjectRepo: vi.fn().mockResolvedValue({
       repoPath: '/tmp/cloned/warsha-repo',
       repoUrl: 'https://github.com/acme/warsha-repo',
@@ -437,7 +435,9 @@ describe('HomePage', () => {
   it('reloads projects and navigates only after interviewStart completes', async () => {
     let listCount = 0;
     let finishStart: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => { finishStart = resolve; });
+    const started = new Promise<void>((resolve) => {
+      finishStart = resolve;
+    });
     const client = makeMockClient({
       listProjects: vi.fn().mockImplementation(async () => {
         listCount++;
@@ -471,8 +471,13 @@ describe('HomePage', () => {
     );
     expect(listCount).toBeGreaterThan(1);
     expect(screen.getByTestId('route-inspector').textContent).toBe('/');
-    await act(async () => { finishStart?.(); await started; });
-    await waitFor(() => expect(screen.getByTestId('route-inspector').textContent).toBe('/p/proj-interview'));
+    await act(async () => {
+      finishStart?.();
+      await started;
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('route-inspector').textContent).toBe('/p/proj-interview')
+    );
     // D-RN-UI-R5: the project page opens the secretary sheet on this hint.
     expect(hasInterviewEntry('proj-interview')).toBe(true);
     clearInterviewEntry('proj-interview');
@@ -1204,6 +1209,53 @@ describe('Round 12 F2 + F13: Home screen gate cards with real client', () => {
   });
 });
 
+describe('buildNeedsYou failure cards (4, 5a)', () => {
+  const t = (k: string) => k;
+  const failed = (id: string, started: string, projectId = 'proj-1'): RunSummary => ({
+    id: id as RunId,
+    projectId: projectId as ProjectId,
+    stage: 'code',
+    status: 'failed',
+    runMode: 'agent',
+    startedAt: started,
+    updatedAt: started,
+  });
+
+  it('Open on a failure card targets a registered route', () => {
+    const rows = buildNeedsYou(t, [failed('run-9', '2026-10-01T00:00:00Z')], {}, []);
+    expect(rows).toHaveLength(1);
+    const match = matchRoute(rows[0].href);
+    expect(match).not.toBeNull();
+    expect(match?.route.area).toBe('bench');
+    expect(match?.params.runId).toBe('run-9');
+  });
+
+  it('shows one failure card per project with the failed count, newest run first', () => {
+    const runs = [
+      failed('run-1', '2026-10-01T00:00:00Z'),
+      failed('run-2', '2026-10-02T00:00:00Z'),
+      failed('run-3', '2026-10-03T00:00:00Z'),
+      failed('run-x', '2026-10-01T00:00:00Z', 'proj-2'),
+    ];
+    const rows = buildNeedsYou(t, runs, {}, []);
+    expect(rows.map((r) => r.key).sort()).toEqual(['failed-run-3', 'failed-run-x']);
+    expect(rows.find((r) => r.key === 'failed-run-3')?.failedCount).toBe(3);
+  });
+
+  it('drops the failure card once a newer run of the project started', () => {
+    const rows = buildNeedsYou(
+      t,
+      [
+        failed('run-1', '2026-10-01T00:00:00Z'),
+        { ...failed('run-2', '2026-10-02T00:00:00Z'), status: 'running' },
+      ],
+      {},
+      []
+    );
+    expect(rows.filter((r) => r.kind === 'failed')).toEqual([]);
+  });
+});
+
 describe('buildNeedsYou unit logic', () => {
   it('omits completed and cancelled runs even if gates are pending', () => {
     const t = (k: string) => k;
@@ -1344,8 +1396,8 @@ describe('HomePage provider health gating & error honesty (CLEAN-6 DEFECT 2)', (
 
     const warning = screen.getByTestId('home-provider-warning');
     // RN-1: warning now includes last_test_error in parentheses
-    expect(warning.textContent).toContain("open_router (401 Unauthorized)");
-    expect(warning.textContent).toContain("The saved login for");
+    expect(warning.textContent).toContain('open_router (401 Unauthorized)');
+    expect(warning.textContent).toContain('The saved login for');
     const bdi = warning.querySelector('bdi[dir="ltr"]');
     expect(bdi?.textContent).toBe('open_router');
 
@@ -1592,5 +1644,51 @@ describe('HomePage provider health gating & error honesty (CLEAN-6 DEFECT 2)', (
     // Should contain the last_test_error in auto dir
     const errorBdi = warning.querySelector('bdi[dir="auto"]');
     expect(errorBdi?.textContent).toBe('401 Unauthorized');
+  });
+});
+
+describe('e2e failed-run recovery', () => {
+  const failed = { ...SAMPLE_RUNS_P1[0]!, id: 'failed-retry' as RunId, status: 'failed' as const };
+  it('disables Retry while pending and replaces failure with progress after success', async () => {
+    let finish!: (value: RunSummary) => void;
+    const client = makeMockClient({
+      listRuns: vi.fn().mockResolvedValue([failed]),
+      startRun: vi.fn(
+        () =>
+          new Promise<RunSummary>((resolve) => {
+            finish = resolve;
+          })
+      ),
+    });
+    await renderHome({ client, locale: 'en' });
+    const button = await screen.findByRole('button', { name: 'Retry' });
+    fireEvent.click(button);
+    expect(await screen.findByRole('button', { name: 'Retrying…' })).toBeDisabled();
+    await act(async () => {
+      finish({ ...failed, status: 'running' });
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Retry started');
+  });
+  it('renders a visible retry rejection', async () => {
+    const client = makeMockClient({
+      listRuns: vi.fn().mockResolvedValue([failed]),
+      startRun: vi.fn().mockRejectedValue({ data: { kind: 'provider_no_credentials' } }),
+    });
+    await renderHome({ client, locale: 'en' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('home-retry-error')).toHaveTextContent(
+      'no active credentials'
+    );
+  });
+  it('warns about missing Git before entering an idea', async () => {
+    const client = Object.assign(makeMockClient(), {
+      projectGitStatus: vi.fn().mockResolvedValue({ git_available: false }),
+    });
+    await renderHome({ client, locale: 'en' });
+    expect(await screen.findByTestId('home-git-warning')).toHaveTextContent('Git is not installed');
+    expect(screen.getByRole('link', { name: 'Download Git' })).toHaveAttribute(
+      'href',
+      'https://git-scm.com/downloads'
+    );
   });
 });

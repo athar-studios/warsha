@@ -1,12 +1,4 @@
-import type {
-  GateSummary,
-  McpApproval,
-  ProjectId,
-  ProjectSummary,
-  RunId,
-  RunSummary,
-  Stage,
-} from '@warsha/client';
+import type { GateSummary, McpApproval, RunSummary } from '@warsha/client';
 import { useT } from '@warsha/i18n/v3';
 import {
   Badge,
@@ -24,7 +16,7 @@ import {
   Skeleton,
   TextArea,
 } from '@warsha/ui/v3';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useAction } from '../../actions';
 import { canEndRuns } from '../../actions/capabilities';
@@ -32,134 +24,40 @@ import { useCapabilities } from '../../app/CapabilitiesContext';
 import { useClient } from '../../app/ClientContext';
 import { useDataReady } from '../../app/DataReadyContext';
 import { notify } from '../../app/toast';
-import {
-  getGateQuestionKey,
-  getSimpleStageLabelKey,
-} from '../../copy/stages';
+import { GateArtifacts } from '../../components/GateArtifacts';
+import { getGateQuestionKey, getSimpleStageLabelKey } from '../../copy/stages';
 import { useProjects } from '../../data';
 import { useNavigate } from '../../router';
+import {
+  collectMcpItems,
+  collectPendingDecisions,
+  mergeInboxItems,
+  bindDecisionClient,
+  getDecidedDecisionIds,
+  markDecisionDecided,
+  selectWaitingDecisions,
+  subscribeDecidedDecisions,
+  type InboxDecisionItem,
+  type InboxItem,
+  type InboxMcpItem,
+} from '../../state';
 import { RunModeChip, toRunModeChip } from '../bench/components/RunModeChip';
 
-import {
-  extractGateCode,
-  findPendingGateAtCurrentStage,
-  formatTime24,
-} from './gateHelpers';
+import { extractGateCode, findPendingGateAtCurrentStage, formatTime24 } from './gateHelpers';
 
 import './inbox.css';
 
 export { extractGateCode, findPendingGateAtCurrentStage, formatTime24 };
 
-/**
- * One waiting gate decision. `kind` is the discriminator the list, the empty state and the
- * total badge read: the Inbox holds two kinds of question since R-BRIDGE-B3b, and a screen
- * that assumed "decision" meant "gate" cannot answer an MCP ask.
- */
-export interface InboxDecisionItem {
-  kind: 'gate';
-  id: string;
-  projectId: ProjectId;
-  projectName: string;
-  runId: RunId;
-  runStage: Stage;
-  gateStage: Stage;
-  updatedAt: string;
-  runMode?: string;
-}
-
-/**
- * One MCP tool call waiting for the owner's answer (`warshad::McpApproval`).
- *
- * `summary` arrives from the daemon already bounded and redacted, and is shown under the
- * literal label "redacted preview": a value that is not key-named, not schema-marked and not
- * token-shaped cannot be recognised by any redactor (B3a O8), so the list must not read as an
- * exhaustive account of the call's arguments.
- */
-export interface InboxMcpItem {
-  kind: 'mcp';
-  id: string;
-  runId: RunId;
-  server: string;
-  tool: string;
-  role: string;
-  summary: string;
-  requestedAt: string;
-  updatedAt: string;
-}
-
-export type InboxItem = InboxDecisionItem | InboxMcpItem;
-
-export function collectPendingDecisions(
-  projects: readonly ProjectSummary[],
-  runsByProject: Record<string, RunSummary[]>,
-  gatesByRun: Record<string, GateSummary[]>
-): InboxDecisionItem[] {
-  const items: InboxDecisionItem[] = [];
-
-  for (const project of projects) {
-    const runs = runsByProject[project.id] ?? [];
-    for (const run of runs) {
-      if (
-        run.status === 'completed' ||
-        run.status === 'cancelled' ||
-        run.status === 'failed'
-      ) {
-        continue;
-      }
-
-      const gates = gatesByRun[run.id] ?? [];
-      const pendingGate = findPendingGateAtCurrentStage(gates, run);
-      if (pendingGate) {
-        const updatedAt =
-          run.updatedAt || run.startedAt || project.updatedAt || project.createdAt || '';
-        items.push({
-          kind: 'gate',
-          id: `${project.id}-${run.id}-${pendingGate.stage}`,
-          projectId: project.id,
-          projectName: project.name,
-          runId: run.id,
-          runStage: run.stage,
-          gateStage: pendingGate.stage,
-          updatedAt,
-          runMode: run.runMode,
-        });
-      }
-    }
-  }
-
-  // Sort newest first
-  items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return items;
-}
-
-/** The second collector: one item per pending MCP approval, answered or not. */
-export function collectMcpItems(approvals: readonly McpApproval[]): InboxMcpItem[] {
-  return approvals.map((approval) => ({
-    kind: 'mcp',
-    id: approval.id,
-    runId: approval.runId as RunId,
-    server: approval.server,
-    tool: approval.tool,
-    role: approval.role,
-    summary: approval.summary,
-    requestedAt: approval.requestedAt,
-    updatedAt: approval.requestedAt,
-  }));
-}
-
-/**
- * Both collectors merged and sorted once, newest first. This is the list the screen renders,
- * the empty state tests and the total badge counts — one array, so an MCP ask can never be
- * waiting on a screen that says nothing is.
- */
-export function mergeInboxItems(
-  gates: readonly InboxDecisionItem[],
-  mcp: readonly InboxMcpItem[]
-): InboxItem[] {
-  const items: InboxItem[] = [...gates, ...mcp];
-  items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return items;
-}
+export {
+  collectMcpItems,
+  collectPendingDecisions,
+  mergeInboxItems,
+  selectWaitingDecisions,
+  type InboxDecisionItem,
+  type InboxItem,
+  type InboxMcpItem,
+};
 
 export default function InboxPage(): React.ReactElement {
   const t = useT();
@@ -180,7 +78,16 @@ export default function InboxPage(): React.ReactElement {
   const [selectedDecision, setSelectedDecision] = useState<InboxDecisionItem | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [decidingMcpId, setDecidingMcpId] = useState<string | null>(null);
-  const [decidedIds, setDecidedIds] = useState<Set<string>>(new Set());
+  const decidedIds = useSyncExternalStore(
+    subscribeDecidedDecisions,
+    getDecidedDecisionIds,
+    getDecidedDecisionIds
+  );
+
+  // Keep successful local answers across navigation, even while daemon snapshots lag.
+  useEffect(() => {
+    bindDecisionClient(client);
+  }, [client]);
 
   // Capability-gated run-ending state: the daemon's own `run_controls` answer.
   const hasRunEndingCapability = canEndRuns(capabilities);
@@ -288,9 +195,7 @@ export default function InboxPage(): React.ReactElement {
         if (active) {
           if (projectList.length > 0 && runSuccessCount === 0 && lastRunError !== null) {
             const failure =
-              lastRunError instanceof Error
-                ? lastRunError
-                : new Error(String(lastRunError));
+              lastRunError instanceof Error ? lastRunError : new Error(String(lastRunError));
             setDetailsError(failure);
           } else {
             setRunsByProject(nextRuns);
@@ -322,9 +227,7 @@ export default function InboxPage(): React.ReactElement {
     Boolean(projectsResult.data && projectsResult.data.length > 0) &&
     settledSignature !== currentSignature;
 
-  const isLoading =
-    Boolean(client) &&
-    (projectsResult.status === 'loading' || isDetailsLoading);
+  const isLoading = Boolean(client) && (projectsResult.status === 'loading' || isDetailsLoading);
 
   // Sync DataReadyContext honestly
   useEffect(() => {
@@ -345,17 +248,18 @@ export default function InboxPage(): React.ReactElement {
     return collectPendingDecisions(projectsResult.data, runsByProject, gatesByRun);
   }, [projectsResult.data, runsByProject, gatesByRun]);
 
-  // All pending decisions across projects, gate questions and MCP asks in one list
-  const allDecisions = useMemo(() => {
-    const mcpItems = collectMcpItems(mcpApprovals);
-    if (!projectsResult.data) return mcpItems;
-    return mergeInboxItems(gateDecisions, mcpItems);
-  }, [gateDecisions, mcpApprovals, projectsResult.data]);
-
-  // Filter out any locally decided items
-  const decisions = useMemo(() => {
-    return allDecisions.filter((item) => !decidedIds.has(item.id));
-  }, [allDecisions, decidedIds]);
+  // The ONE selector the Frame badge also reads (state.ts): list, empty state and badge cannot disagree.
+  const decisions = useMemo(
+    () =>
+      selectWaitingDecisions({
+        projects: projectsResult.data,
+        runsByProject,
+        gatesByRun,
+        mcpApprovals,
+        decidedIds,
+      }),
+    [projectsResult.data, runsByProject, gatesByRun, mcpApprovals, decidedIds]
+  );
 
   // Reload helper
   const reload = useCallback(() => {
@@ -366,7 +270,6 @@ export default function InboxPage(): React.ReactElement {
   // Action definitions
   const retryAction = useAction('inbox.retry', async () => {
     setDetailsError(null);
-    setDecidedIds(new Set());
     reload();
   });
 
@@ -395,7 +298,7 @@ export default function InboxPage(): React.ReactElement {
     try {
       await client.approveGate(target.runId, target.gateStage);
       await client.advanceRun(target.runId);
-      setDecidedIds((prev) => new Set(prev).add(target.id));
+      markDecisionDecided(target.id);
       setSelectedDecision(null);
       notify({ type: 'success', message: t('inbox.gate_approve') });
       reload();
@@ -404,29 +307,39 @@ export default function InboxPage(): React.ReactElement {
     }
   });
 
-  const changesSendAction = useAction('inbox.gate.changes.send', async (item?: InboxDecisionItem) => {
-    if (!client) return;
-    const target = item || selectedDecision || gateDecisions[0];
-    if (!target || !changesText.trim()) return;
+  const changesSendAction = useAction(
+    'inbox.gate.changes.send',
+    async (item?: InboxDecisionItem) => {
+      if (!client) return;
+      const target = item || selectedDecision || gateDecisions[0];
+      if (!target || !changesText.trim()) return;
 
-    await client.requestChanges(target.runId, target.gateStage, changesText.trim());
-    setDecidedIds((prev) => new Set(prev).add(target.id));
-    setChangesText('');
-    setSelectedDecision(null);
-    reload();
-  });
+      await client.requestChanges(target.runId, target.gateStage, changesText.trim());
+      markDecisionDecided(target.id);
+      setChangesText('');
+      setSelectedDecision(null);
+      reload();
+    }
+  );
 
-  const rejectConfirmAction = useAction('inbox.gate.reject.confirm', async (item?: InboxDecisionItem) => {
-    if (!client) return;
-    const target = item || selectedDecision || gateDecisions[0];
-    if (!target) return;
+  const rejectConfirmAction = useAction(
+    'inbox.gate.reject.confirm',
+    async (item?: InboxDecisionItem) => {
+      if (!client) return;
+      const target = item || selectedDecision || gateDecisions[0];
+      if (!target) return;
 
-    await client.rejectGate(target.runId, target.gateStage, rejectReason.trim() || 'Rejected by owner');
-    setDecidedIds((prev) => new Set(prev).add(target.id));
-    setRejectReason('');
-    setSelectedDecision(null);
-    reload();
-  });
+      await client.rejectGate(
+        target.runId,
+        target.gateStage,
+        rejectReason.trim() || 'Rejected by owner'
+      );
+      markDecisionDecided(target.id);
+      setRejectReason('');
+      setSelectedDecision(null);
+      reload();
+    }
+  );
 
   // MCP asks (R-BRIDGE-B3b). All three answers resolve the pending entry daemon-side and are
   // followed by a reload, so the item leaves the list only because the daemon says it is gone:
@@ -437,7 +350,7 @@ export default function InboxPage(): React.ReactElement {
     setDecidingMcpId(item.id);
     try {
       await client.mcpAllowOnce(item.id);
-      setDecidedIds((prev) => new Set(prev).add(item.id));
+      markDecisionDecided(item.id);
       notify({ type: 'success', message: t('inbox.mcp.allow_once_done') });
       reload();
     } finally {
@@ -450,7 +363,7 @@ export default function InboxPage(): React.ReactElement {
     setDecidingMcpId(item.id);
     try {
       await client.mcpPermissionsSet(item.server, item.tool, item.role, 'allow');
-      setDecidedIds((prev) => new Set(prev).add(item.id));
+      markDecisionDecided(item.id);
       notify({ type: 'success', message: t('inbox.mcp.allow_always_done') });
       reload();
     } finally {
@@ -463,14 +376,13 @@ export default function InboxPage(): React.ReactElement {
     setDecidingMcpId(item.id);
     try {
       await client.mcpPermissionsSet(item.server, item.tool, item.role, 'deny');
-      setDecidedIds((prev) => new Set(prev).add(item.id));
+      markDecisionDecided(item.id);
       notify({ type: 'success', message: t('inbox.mcp.deny_done') });
       reload();
     } finally {
       setDecidingMcpId(null);
     }
   });
-
 
   /**
    * One waiting gate decision — the row the Inbox has always rendered: the stage's question,
@@ -710,11 +622,7 @@ export default function InboxPage(): React.ReactElement {
       <div className="v3-inbox-root">
         <div className="v3-inbox-container" data-testid="inbox-error">
           <div className="v3-inbox-error-wrap">
-            <Banner
-              variant="danger"
-              title={t('inbox.error_title')}
-              action={retryButtonElement}
-            >
+            <Banner variant="danger" title={t('inbox.error_title')} action={retryButtonElement}>
               {errorMsg ? <bdi dir="auto">{errorMsg}</bdi> : null}
             </Banner>
           </div>
@@ -807,6 +715,7 @@ export default function InboxPage(): React.ReactElement {
                 {t(getGateQuestionKey(extractGateCode(selectedDecision.gateStage)))}
               </h2>
 
+              <GateArtifacts runId={selectedDecision.runId} stage={selectedDecision.gateStage} />
               <div className="v3-inbox-decision-meta">
                 <span>
                   <bdi dir="auto">{selectedDecision.projectName}</bdi>

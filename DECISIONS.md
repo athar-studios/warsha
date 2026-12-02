@@ -1,3 +1,11 @@
+## D-RN-E2E-UI-1 — project-scoped failures and honest decision UI (2026-12-02)
+
+- Failed-run links target the registered Overview route; legacy tab-less run URLs are registered. Failure cards are derived once per project and superseded by a newer run. Inbox and Frame use a common waiting-decision selector and shared locally-decided IDs.
+- Prospective repair: retry pending/success/error feedback; bounded, scrollable later-gate artifacts with collapsed expansion; preserve readableBrief for Gate A; actionable Git download and provider settings links; optional preflight adapters with no dependency on backend integration. Typed error discriminators and legacy credential strings are localized. Distinct missing-credential copy preserves the existing unhealthy-login catalog contract.
+- Locally answered IDs persist across page navigation/reload to suppress lagging daemon snapshots, and reset only on client identity change. Common selector drives Inbox list/empty state and Frame count.
+- Historical overlap stop was based on basename-only process observation, not an absolute-path write. Lead clarified the worker was in sibling e2e-linux-dead; checkpoint 3 is preserved and the inference retracted in checkpoint 4.
+- Process failure: implementation preceded the required plan checkpoint and explicit role-merge record. Stopped under ENGINEERING_POLICY.md §5; no retrospective checkpoints or independent review claims. Current partial state is recorded in bridge-io/policy/2026-12-02-e2e-ui-batch/state.json. No acceptance, merge or push.
+
 ## D-RN-CLEAN19-1 — geometric radio fallback requires the radio in the hit-test stack and no legitimate cover above it (2026-12-01)
 
 - **Defect** (external verification of CLEAN-18; introduced by CLEAN-17 commit `9fa0971`, `D-RN-CLEAN17-1`): on the Settings page at viewport 1440x500, clicking the Inbox/project button in the sticky toolbar (or empty toolbar space) activated a `button[role=radio]` of a hidden setting that had scrolled underneath the toolbar and flipped the app language en<->ar.

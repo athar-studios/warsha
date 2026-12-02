@@ -46,6 +46,7 @@ import { markInterviewEntry } from '../../data/interviewEntry';
 import { describeRpcError, type DescribedRpcError } from '../../data/rpcErrors';
 import { useResource } from '../../data/useResource';
 import { useNavigate } from '../../router';
+import { selectFailedRunCards } from '../../state';
 import { RunModeChip, toRunModeChip } from '../bench/components/RunModeChip';
 import { countPendingGatesAtCurrentStage } from '../frame/Frame';
 import SecretaryChat from '../project/SecretaryChat';
@@ -121,8 +122,7 @@ export function NewProjectDialog({
     trimmedIdea: string;
   } | null>(null);
 
-  const githubCreateBlocked =
-    sourceValue.mode === 'github_create' && !githubStatus?.configured;
+  const githubCreateBlocked = sourceValue.mode === 'github_create' && !githubStatus?.configured;
 
   const resetDialog = (): void => {
     setName('');
@@ -489,6 +489,8 @@ export interface NeedsYouRow {
   since: string;
   /** Navigate target for the row's Open button. */
   href: string;
+  /** `failed` rows only: how many failed runs of the project this one card stands for (>= 1). */
+  failedCount?: number;
 }
 
 /**
@@ -522,22 +524,22 @@ export function buildNeedsYou(
 ): NeedsYouRow[] {
   const rows: NeedsYouRow[] = [];
   const projectNames = new Map(projects.map((p) => [p.id, p.name]));
+  for (const { run, count } of selectFailedRunCards(runs)) {
+    rows.push({
+      key: `failed-${run.id}`,
+      kind: 'failed',
+      labelKey: 'home.status_failed',
+      subject: projectNames.get(run.projectId) ?? t('home.project_unnamed'),
+      runId: run.id,
+      projectId: run.projectId,
+      projectName: projectNames.get(run.projectId),
+      since: run.updatedAt,
+      href: `/p/${run.projectId}/r/${run.id}/overview`,
+      failedCount: count,
+    });
+  }
   for (const run of runs) {
-    if (run.status === 'completed' || run.status === 'cancelled') {
-      continue;
-    }
-    if (run.status === 'failed') {
-      rows.push({
-        key: `failed-${run.id}`,
-        kind: 'failed',
-        labelKey: 'home.status_failed',
-        subject: projectNames.get(run.projectId) ?? t('home.project_unnamed'),
-        runId: run.id,
-        projectId: run.projectId,
-        projectName: projectNames.get(run.projectId),
-        since: run.updatedAt,
-        href: `/p/${run.projectId}/r/${run.id}`,
-      });
+    if (run.status === 'completed' || run.status === 'cancelled' || run.status === 'failed') {
       continue;
     }
     const pending = gatesByRun[run.id] ?? [];
@@ -666,6 +668,37 @@ export default function HomePage(): React.ReactElement {
   const [secretarySheetOpen, setSecretarySheetOpen] = useState(false);
   // Bumped after a failed-run retry so the runs/gates read repeats and the failed row clears.
   const [runsReloadTick, setRunsReloadTick] = useState(0);
+  const [retrySucceeded, setRetrySucceeded] = useState(false);
+  const [credentialsMissing, setCredentialsMissing] = useState(false);
+  const [gitMissing, setGitMissing] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const optional = client as typeof client & {
+      projectsGitStatus?: () => Promise<{ git_available: boolean }>;
+      rolesPreflight?: () => Promise<{ ok: boolean }>;
+      projectGitStatus?: () => Promise<{ git_available: boolean }>;
+      systemPreflight?: () => Promise<{ git_available: boolean }>;
+    };
+    if (optional?.rolesPreflight)
+      void optional
+        .rolesPreflight()
+        .then((result) => {
+          if (active) setCredentialsMissing(result.ok === false);
+        })
+        .catch(() => {});
+    const probe =
+      optional?.projectsGitStatus ?? optional?.projectGitStatus ?? optional?.systemPreflight;
+    if (probe)
+      void probe
+        .call(client)
+        .then((result) => {
+          if (active) setGitMissing(result.git_available === false);
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [client]);
   const retryProjectIdRef = useRef<ProjectId | null>(null);
   const raisedRef = useRef<Record<string, string>>({});
 
@@ -1160,13 +1193,19 @@ export default function HomePage(): React.ReactElement {
   const retryRunAction = useAction('home.run.retry', async () => {
     const retryProjectId = retryProjectIdRef.current;
     if (!client || retryProjectId === null) return;
-    await client.startRun(retryProjectId, t('home.retry_run_idea'));
+    setRetrySucceeded(false);
+    try {
+      await client.startRun(retryProjectId, t('home.retry_run_idea'));
+    } catch (err) {
+      throw new Error(t(describeRpcError(err, t).key));
+    }
+    setNeedsYou((rows) => rows.filter((row) => row.projectId !== retryProjectId));
+    setRetrySucceeded(true);
     projectsResult.reload();
     setRunsReloadTick((tick) => tick + 1);
   });
 
-  const githubCreateBlocked =
-    sourceValue.mode === 'github_create' && !githubStatus?.configured;
+  const githubCreateBlocked = sourceValue.mode === 'github_create' && !githubStatus?.configured;
 
   const handleInterviewSubmit = (): void => {
     if (!idea.trim() || startInterviewAction.pending || !capabilities.provider) return;
@@ -1234,9 +1273,7 @@ export default function HomePage(): React.ReactElement {
     ? t('home.provider_warning.start_blocked')
     : undefined;
 
-  const projectsListError = projectsResult.error
-    ? describeRpcError(projectsResult.error, t)
-    : null;
+  const projectsListError = projectsResult.error ? describeRpcError(projectsResult.error, t) : null;
 
   // Table columns for Advanced mode
   const tableColumns: DataTableColumn<ProjectSummary>[] = useMemo(() => {
@@ -1413,6 +1450,12 @@ export default function HomePage(): React.ReactElement {
           </div>
         )}
 
+        {retryRunAction.error && (
+          <Banner variant="danger" data-testid="home-retry-error">
+            {retryRunAction.error.message}
+          </Banner>
+        )}
+        {retrySucceeded && <div role="status">{t('home.retry_started')}</div>}
         {/* E2: the needs-you strip — gates and asks merged, longest waiting first. */}
         {needsYou.length > 0 && (
           <div role="region" aria-label={t('home.needsyou.title')} data-testid="home-needsyou">
@@ -1429,7 +1472,12 @@ export default function HomePage(): React.ReactElement {
                     data-project-id={row.projectId ?? undefined}
                   >
                     <span className="v3-home-needsyou-label">{t(row.labelKey)}</span>
-                    <span className="v3-home-needsyou-subject">{row.subject}</span>
+                    <span className="v3-home-needsyou-subject">
+                      {row.subject}
+                      {(row.failedCount ?? 0) > 1
+                        ? ` · ${t('home.failure_count', { count: row.failedCount! })}`
+                        : ''}
+                    </span>
                     <span className="v3-home-needsyou-wait">
                       {t('home.needsyou.since', {
                         duration: sinceText,
@@ -1447,7 +1495,7 @@ export default function HomePage(): React.ReactElement {
                           void retryRunAction.run();
                         }}
                       >
-                        {t('home.retry')}
+                        {t(retryRunAction.pending ? 'home.retrying' : 'home.retry')}
                       </Button>
                     )}
                     <a
@@ -1471,6 +1519,28 @@ export default function HomePage(): React.ReactElement {
 
         {/* The single composer card */}
         <div className="v3-home-composer-card" data-testid="home-composer-card">
+          {credentialsMissing && (
+            <Banner variant="attention">
+              {t('home.errors.provider_no_credentials')}{' '}
+              <a
+                href="/settings/models"
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigate('/settings/models');
+                }}
+              >
+                {t('home.provider_warning.open_settings')}
+              </a>
+            </Banner>
+          )}
+          {gitMissing && (
+            <Banner variant="attention" data-testid="home-git-warning">
+              {t('home.errors.git_missing')}{' '}
+              <a href="https://git-scm.com/downloads" target="_blank" rel="noreferrer">
+                {t('home.git_download')}
+              </a>
+            </Banner>
+          )}
           <label htmlFor="home-idea-input" className="v3-home-composer-label">
             {t('home.idea_label')}
           </label>
@@ -1515,11 +1585,27 @@ export default function HomePage(): React.ReactElement {
             <div style={{ marginBlockStart: 'var(--w-space-2)' }}>
               <Banner
                 variant="danger"
-                title={
-                  typeof composerError === 'string' ? composerError : t(composerError.key)
-                }
+                title={typeof composerError === 'string' ? composerError : t(composerError.key)}
                 data-testid="home-composer-error"
               >
+                {typeof composerError !== 'string' &&
+                  composerError.key === 'home.errors.git_missing' && (
+                    <a href="https://git-scm.com/downloads" target="_blank" rel="noreferrer">
+                      {t('home.git_download')}
+                    </a>
+                  )}
+                {typeof composerError !== 'string' &&
+                  composerError.key === 'home.errors.provider_no_credentials' && (
+                    <a
+                      href="/settings/models"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        navigate('/settings/models');
+                      }}
+                    >
+                      {t('home.provider_warning.open_settings')}
+                    </a>
+                  )}
                 {typeof composerError === 'string' ? null : composerError.detail ? (
                   <span dir="auto">{composerError.detail}</span>
                 ) : null}
@@ -1564,7 +1650,15 @@ export default function HomePage(): React.ReactElement {
               >
                 {(() => {
                   const marker = '__WARSHA_PROVIDER_NAMES__';
-                  const template = t('home.provider_warning.body', { name: marker });
+                  const missingKey = unhealthyProviders.some(
+                    (provider) => provider.has_stored_key === false
+                  );
+                  const template = t(
+                    missingKey
+                      ? 'home.provider_warning.missing_credentials'
+                      : 'home.provider_warning.body',
+                    { name: marker }
+                  );
                   const [before = '', after = ''] = template.split(marker);
                   return (
                     <span>
@@ -1574,7 +1668,10 @@ export default function HomePage(): React.ReactElement {
                           {index > 0 ? ', ' : null}
                           <bdi dir="ltr">{provider.name}</bdi>
                           {provider.last_test_error?.trim() ? (
-                            <> (<bdi dir="auto">{provider.last_test_error.trim()}</bdi>)</>
+                            <>
+                              {' '}
+                              (<bdi dir="auto">{provider.last_test_error.trim()}</bdi>)
+                            </>
                           ) : null}
                         </span>
                       ))}
@@ -1632,7 +1729,10 @@ export default function HomePage(): React.ReactElement {
                   size="lg"
                   iconEnd={<IconSend size={18} />}
                   disabled={
-                    !idea.trim() || startAction.pending || githubCreateBlocked || showProviderWarning
+                    !idea.trim() ||
+                    startAction.pending ||
+                    githubCreateBlocked ||
+                    showProviderWarning
                   }
                   disabledReason={startBlockedReason}
                   loading={startAction.pending}

@@ -1,3 +1,17 @@
+## E2E-UI-BATCH — repaired, awaiting lead review (2026-12-02)
+- Seq4 prospective repair retracts basename-only overlap inference: Linux worker was in sibling e2e-linux-dead, not this absolute worktree. Historical checkpoints retained. Original role merge and gates unchanged.
+- Restored Gate A readableBrief and original unhealthy-login copy; retained bounded Gate B/C/D previews and separate missing-credential wording. Retry pending/success/error, Git download warning, optional preflight adapters, failure dedup/routing, common decision selector and client-scoped answered-ID persistence have regression coverage.
+- Retained repair2 gates: desktop vitest exit 0 (949/949); i18n vitest exit 0 (64/64); desktop tsc exit 0; eslint exit 0; vite build exit 0; policy exit 0; diff check exit 0. Evidence: bridge-io/policy/2026-12-02-e2e-ui-batch/acceptance-repair2.json. Prior failed diagnostic runs preserved. New tests were not run against baseline; no red-before proof claimed. Independent Judge/lead review and integrated optional-backend contract verification remain outstanding.
+- All changes left uncommitted per correction. No push/merge/main or discarded files.
+
+## E2E-UI-BATCH — prospective repair, overlapping writer stop (2026-12-02)
+- Seq2 repair checkpoint records lead-authorized merged roles and unchanged gates; seq1 preserved. Added retry pending/success/error feedback, bounded gate artifact previews, Git/preflight warning, credential classification and regression tests. No commits per correction.
+- Stopped source edits when another lane was observed formatting the same Home.test.tsx while this lane edited it. All files preserved. First retained full desktop run: exit 1, 937 passed / 8 failed (provider copy expectations and Gate A readable-brief compatibility); i18n exit 1 (63 passed / 1 failed, changed provider copy expectation). Further gate outputs retained under bridge-io/policy/2026-12-02-e2e-ui-batch. These failures remain unresolved; no acceptance claimed.
+
+## E2E-UI-BATCH — partial, BLOCKED by process failure (2026-12-02)
+- Branch `r-next/e2e-ui-batch`, base `4c546cf`; D-RN-E2E-UI-1. Routing and decision-selector changes remain uncommitted. Prior focused runs reported 54 Home/router/state tests and 29 Inbox tests passing; exact gate logs were not retained, so these are not acceptance evidence. Frozen offline install was reported successful earlier. Full desktop/i18n tests, typecheck, ESLint, build, policy and diff checks are NOT verified as acceptance gates.
+- Implementation began before required plan checkpoint and role-merge record; stopped and recorded honest blocked state. Remaining owner items: retry feedback, all-gate artifact previews, Git/preflight/provider honesty, full regression proof, gates/review and commits. No push or merge.
+
 ## CLEAN-21 — persist failed swarm subtask error text — FIXES COMPLETE (2026-12-01)
 - **Branch** `r-next/clean21-failtext` (base `8a824fc`), code commit `56239fc`, decision `D-RN-CLEAN21-1`; fast-forwarded into `r-next/integration`. `main` untouched `5f4b742`; nothing pushed/published.
 - **Judge**: attempt-d74fb0a2 PASS 100/100 on `8a824fc..56239fc` (`/home/moe/tools/judge-archive/judge-clean21.md`).
