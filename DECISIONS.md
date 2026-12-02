@@ -4121,3 +4121,11 @@ D-RN-FIX-LAUNCH-1: Hardening launch, token validation, and relay stub (P10).
 - **Not run**: the workflow itself (no push/dispatch permitted); validation is static only.
 
 - D-RN-CI-GLOB-1 addendum: macOS runners ship bash 3.2 (no `globstar`); the validate step now tolerates a missing globstar (`**` degrades to `*`, still matching bundle/<kind>/<file>). Found by CI run 46699339482 (log: "shopt: globstar: invalid shell option name").
+
+## 2026-12-02 — D-RN-E2E-CODE-1: Provider coder contract and isolated application
+
+- Cause found by inspection: active harness templates replace the role prompt (dropping its output contract); accepted API output was stored as an artifact without applying files. No real-model response was captured in this lane, so model-specific behavior remains unverified.
+- Always append the mandatory coder contract and a minimal one-file JSON example. Normalize JSON aliases, named source fences, unambiguous HTML/CSS/JS defaults and FILE blocks through common safe-path/duplicate checks.
+- Mask secrets before taking at most 8000 characters for tracing and durable AgentStep `code_stage_rejected` evidence. Reject invalid contracts and file application errors with failed sessions/runs.
+- Require `run.worktree_path`; never fall back to the project repository. Reject symlink roots and descendants. Offline scripted tests assert original repository isolation, write failures, absent checkout and bounded rejection evidence.
+- Repair 1 follows owner review: prior warning-only write failures and JSON duplicate bypass were unsafe. Earlier checkpoint omissions and the interruption/timeout gap are preserved in `bridge-io/policy/2026-12-02-e2e-code-contract/state.json`; historical logs are not final acceptance. Roles are explicitly merged, not independent. No commit/push under the correction request. In-app index.html acceptance remains owner work.

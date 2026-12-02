@@ -157,6 +157,12 @@ async fn a_zero_config_run_walks_every_gate_to_feedback_completed() {
         .start_run(project_id, "تطبيق حجز مواعيد لعيادة أسنان")
         .await
         .expect("the run starts");
+    // The provider Code stage requires a dedicated checkout even for fake output.
+    let checkout = _dir.path().join("isolated-code-checkout");
+    std::fs::create_dir(&checkout).expect("isolated checkout");
+    let mut run = run;
+    run.worktree_path = Some(checkout.to_string_lossy().into_owned());
+    store.update_run(&run).await.expect("persist checkout");
     assert_eq!(run.current_stage, Stage::Idea);
 
     // ---- Gate A.

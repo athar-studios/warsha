@@ -26,15 +26,17 @@ Framework: `{{framework}}`
 
 ## Output Format
 
-Return ONLY valid JSON:
+Return complete files in a non-empty JSON `files` array. Include tests as files too.
+For a one-file web project use this shape (with the full implementation):
 
 ```json
-{
-  "files": [{"path": "string", "content": "string", "language": "string"}],
-  "tests": [{"path": "string", "content": "string", "language": "string"}],
-  "notes": "string"
-}
+{"files":[{"path":"index.html","content":"<!doctype html><html><body>25:00<button>Start</button></body></html>"}]}
 ```
+
+Alternatively emit `--- FILE: index.html ---` followed by the complete file contents,
+with a new `--- FILE: relative/path ---` marker for each additional file.
+Paths must be relative to the project checkout; never use absolute paths or `..` segments.
+For a one-file HTML project include CSS and JavaScript inside `index.html`.
 
 ## Guidelines
 

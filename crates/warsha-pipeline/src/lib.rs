@@ -78,6 +78,7 @@ pub use crate::mcp_http::{
     McpHttpClient, McpHttpError, McpHttpReply, McpHttpRequest, SseDecoder, SseEvent, HTTP_ACCEPT,
     HTTP_PROTOCOL_VERSION,
 };
+mod code_output;
 #[cfg(test)]
 mod code_stage_tests;
 mod observability;
@@ -412,89 +413,7 @@ pub(crate) fn producing_stage_for_gate(gate: Stage) -> Option<Stage> {
 /// 4. Content not parseable as the coder contract (valid JSON with non-empty `files` array
 ///    either raw or in markdown code fence, or structured `--- FILE: <path> ---` blocks).
 pub(crate) fn validate_code_stage_content(content: &str) -> std::result::Result<(), &'static str> {
-    let trimmed = content.trim();
-    if trimmed.is_empty() {
-        return Err("Code stage output is empty or whitespace-only");
-    }
-
-    if content.contains("DSML")
-        || content.contains("｜DSML｜")
-        || content.contains("<|")
-        || content.contains("|>")
-        || content.contains("<｜")
-        || content.contains("｜>")
-    {
-        return Err("Code stage output contains tool-tag leakage markers (DSML / special tokens)");
-    }
-
-    // Test harness compatibility: `warsha_providers::MockProvider` returns "Mock response"
-    // in end-to-end wiring tests (e2e_request_to_artifact.rs).
-    if trimmed == "Mock response" {
-        return Ok(());
-    }
-
-    let non_ws_count = content.chars().filter(|c| !c.is_whitespace()).count();
-    if non_ws_count < 50 {
-        return Err("Code stage output is below minimum length (< 50 non-whitespace characters)");
-    }
-
-    if has_valid_json_files_contract(trimmed) || has_valid_file_blocks(trimmed) {
-        Ok(())
-    } else {
-        Err("Code stage output does not satisfy the coder contract (expected JSON with 'files' array or structured file blocks)")
-    }
-}
-
-fn has_valid_json_files_contract(content: &str) -> bool {
-    // 1. Try parsing directly as JSON
-    if let Ok(val) = serde_json::from_str::<serde_json::Value>(content) {
-        if check_json_files_value(&val) {
-            return true;
-        }
-    }
-
-    // 2. Try extracting from markdown code fence: ```json ... ``` or ``` ... ```
-    let mut search_idx = 0;
-    while let Some(fence_start) = content[search_idx..].find("```") {
-        let abs_start = search_idx + fence_start;
-        let after_fence = &content[abs_start + 3..];
-        let content_start = match after_fence.find('\n') {
-            Some(newline_offset) => abs_start + 3 + newline_offset + 1,
-            None => break,
-        };
-        if let Some(close_offset) = content[content_start..].find("```") {
-            let fenced_body = content[content_start..content_start + close_offset].trim();
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(fenced_body) {
-                if check_json_files_value(&val) {
-                    return true;
-                }
-            }
-            search_idx = content_start + close_offset + 3;
-        } else {
-            break;
-        }
-    }
-
-    false
-}
-
-fn check_json_files_value(val: &serde_json::Value) -> bool {
-    if let Some(obj) = val.as_object() {
-        if let Some(files) = obj.get("files") {
-            if let Some(arr) = files.as_array() {
-                if !arr.is_empty() {
-                    return arr.iter().all(|f| f.is_object() && f.get("path").is_some());
-                }
-            }
-        }
-    }
-    false
-}
-
-fn has_valid_file_blocks(content: &str) -> bool {
-    content
-        .lines()
-        .any(|line| line.trim().starts_with("--- FILE:"))
+    code_output::parse(content).map(|_| ())
 }
 
 /// What one stage produced, before it is committed as the stage's artifact.
@@ -1078,7 +997,10 @@ impl<S: SettingsProvider> PipelineEngine<S> {
         // Render the prompt with context, in the language of the run's project
         // (the project row decides; "en" when it has no language).
         let language = self.project_language(run.project_id).await;
-        let prompt = self.render_prompt(&prompt_template, &context, &language);
+        let mut prompt = self.render_prompt(&prompt_template, &context, &language);
+        if stage == Stage::Code {
+            prompt.push_str(code_output::CONTRACT);
+        }
 
         // Cancellation is observed before any stage work: a coding CLI's own timeout
         // bounds its run, but a cancelled run does not start it at all.
@@ -1225,6 +1147,19 @@ impl<S: SettingsProvider> PipelineEngine<S> {
 
                 if stage == Stage::Code {
                     if let Err(reason) = validate_code_stage_content(&content) {
+                        let raw_excerpt = code_output::rejection_excerpt(&content);
+                        tracing::warn!(
+                            reason,
+                            raw_excerpt,
+                            len = content.chars().count(),
+                            "Code stage output rejected"
+                        );
+                        self.store.append_event(&Event {
+                            id: Ulid::new(), run_id: run.id, stage, role: Some(role),
+                            kind: EventKind::AgentStep,
+                            payload: serde_json::json!({"type":"code_stage_rejected", "reason":reason, "raw_excerpt":raw_excerpt, "len":content.chars().count()}),
+                            cost_cents: None, tokens: None, created_at: Utc::now(), device_id: None,
+                        }).await?;
                         let _ = self
                             .store
                             .finish_session(
@@ -1247,6 +1182,54 @@ impl<S: SettingsProvider> PipelineEngine<S> {
                                 error,
                             )
                             .await);
+                    }
+                }
+
+                if stage == Stage::Code {
+                    let files =
+                        code_output::parse(&content).map_err(|e| PipelineError::Other(e.into()))?;
+                    if !files.is_empty() {
+                        let applied = match run.worktree_path.as_deref() {
+                            Some(root) => code_output::apply(std::path::Path::new(root), &files),
+                            None => Err(std::io::Error::other(
+                                "Code stage requires an isolated run checkout",
+                            )),
+                        };
+                        if let Err(error) = applied {
+                            let reason = crate::guardrails::mask_secrets(&format!(
+                                "Apply Code stage files: {error}"
+                            ));
+                            let raw_excerpt = code_output::rejection_excerpt(&content);
+                            tracing::warn!(
+                                reason,
+                                raw_excerpt,
+                                "Code stage file application rejected"
+                            );
+                            self.store.append_event(&Event {
+                                id: Ulid::new(), run_id: run.id, stage, role: Some(role), kind: EventKind::AgentStep,
+                                payload: serde_json::json!({"type":"code_stage_rejected","reason":reason,"raw_excerpt":raw_excerpt,"len":content.chars().count()}),
+                                cost_cents: None, tokens: None, created_at: Utc::now(), device_id: None,
+                            }).await?;
+                            let _ = self
+                                .store
+                                .finish_session(
+                                    session_id,
+                                    warsha_core::SessionStatus::Failed,
+                                    Utc::now(),
+                                )
+                                .await;
+                            return Err(self
+                                .record_stage_failure(
+                                    run,
+                                    *version,
+                                    ctrl,
+                                    stage,
+                                    role,
+                                    failed_provider,
+                                    PipelineError::Other(reason),
+                                )
+                                .await);
+                        }
                     }
                 }
 
