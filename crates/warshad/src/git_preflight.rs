@@ -6,11 +6,17 @@
 //! failure is a typed, actionable error (`data.kind = "git_missing"`) and so a client
 //! can ask `projects.git_status` at first run, before the owner types anything.
 
+use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::time::Duration;
 
 use jsonrpsee::types::{ErrorObject, ErrorObjectOwned};
 use serde::{Deserialize, Serialize};
+
+#[cfg(test)]
+thread_local! {
+    static TEST_GIT_PROGRAM: RefCell<Option<String>> = const { RefCell::new(None) };
+}
 
 /// The `data.kind` of the typed error a missing Git produces.
 pub const GIT_MISSING_KIND: &str = "git_missing";
@@ -57,8 +63,47 @@ pub async fn probe_git_program(program: impl AsRef<OsStr>) -> GitStatus {
 }
 
 /// The probe for the real `git` on `PATH`.
+///
+/// In tests, `with_git_program` can override the program for a single
+/// call, avoiding process-wide env var leakage across parallel tests.
 pub async fn probe_git() -> GitStatus {
+    // Test-only thread-local override (module-level)
+    #[cfg(test)]
+    {
+        if let Some(program) = TEST_GIT_PROGRAM.with(|cell| cell.borrow().clone()) {
+            return probe_git_program(program).await;
+        }
+    }
     probe_git_program("git").await
+}
+
+/// Test-only: run a closure that returns a future, with a temporary git program override.
+/// This avoids process-wide env var leakage across parallel tests.
+#[cfg(test)]
+pub async fn with_git_program<F, Fut>(program: &str, f: F) -> Fut::Output
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future,
+{
+    TEST_GIT_PROGRAM.with(|cell| {
+        *cell.borrow_mut() = Some(program.to_string());
+    });
+    let result = f().await;
+    TEST_GIT_PROGRAM.with(|cell| {
+        *cell.borrow_mut() = None;
+    });
+    result
+}
+
+/// Test-only: run an async closure with a temporary git program override.
+/// Convenience wrapper that accepts an async block directly.
+#[cfg(test)]
+pub async fn with_git_program_async<F, Fut>(program: &str, f: F) -> Fut::Output
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future,
+{
+    with_git_program(program, f).await
 }
 
 /// The typed refusal a missing Git produces.
@@ -100,5 +145,15 @@ mod tests {
                 .expect("data is json");
         assert_eq!(data["kind"], "git_missing");
         assert!(error.message().contains("https://git-scm.com/downloads"));
+    }
+
+    #[tokio::test]
+    async fn test_git_program_override_works() {
+        use crate::git_preflight::{with_git_program_async, probe_git};
+        let status = with_git_program_async("/no/such/git", || async {
+            probe_git().await
+        }).await;
+        assert!(!status.git_available);
+        assert_eq!(status.git_version, None);
     }
 }

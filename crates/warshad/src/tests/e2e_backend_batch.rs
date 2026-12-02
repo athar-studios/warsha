@@ -72,6 +72,39 @@ async fn projects_create_without_git_is_a_typed_actionable_error() {
 }
 
 #[tokio::test]
+async fn projects_create_rpc_refuses_when_git_is_missing() {
+    // Exercises the real `projects.create` RPC through the `ensure_git_available` guard
+    // by pointing the test-only seam `with_git_program_async` to a nonexistent binary.
+    let temp = crate::test_util::fresh_tempdir();
+
+    crate::git_preflight::with_git_program_async("/no/such/git", || async {
+        let (mut state, _store) = test_state(temp.path()).await;
+        Arc::get_mut(&mut state)
+            .expect("unique state")
+            .provider_factory = Arc::new(KeychainProviderFactory::new());
+        let rpc = WarshaRpc::new(state);
+
+        let err = rpc
+            .create_project(
+                &owner_ext(),
+                "No Git Project".to_string(),
+                "desc".to_string(),
+                "en".to_string(),
+                None,
+                None,
+                None,
+                None,
+            )
+            .await
+            .expect_err("projects.create must fail when git is missing");
+
+        assert_eq!(error_kind(&err).as_deref(), Some("git_missing"));
+        assert_eq!(err.message(), crate::GIT_MISSING_MESSAGE);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn git_status_reports_a_working_git() {
     if !crate::git_preflight::probe_git().await.git_available {
         return; // The proving case is the missing-git test above.

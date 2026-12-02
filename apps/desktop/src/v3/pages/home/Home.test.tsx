@@ -235,6 +235,7 @@ async function renderHome(
 }
 
 describe('unavailable daemon submission', () => {
+  // CHARACTERIZATION TEST: this test passes on OLD code too — it does NOT prove a regression fix.
   it('shows an error banner when the daemon rejects Start with 401', async () => {
     const client = makeMockClient({
       createProject: vi.fn().mockRejectedValue(new Error('HTTP 401 Unauthorized')),
