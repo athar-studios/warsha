@@ -202,23 +202,7 @@ impl ChatProvider for AnthropicProvider {
     async fn chat(&self, request: ChatRequest) -> Result<ChatResponse> {
         let url = format!("{}/v1/messages", self.api_base.trim_end_matches('/'));
 
-        let system = request
-            .messages
-            .iter()
-            .find(|m| m.role == MessageRole::System)
-            .map(|m| m.content.clone());
-
-        let messages: Vec<_> = request
-            .messages
-            .iter()
-            .filter(|m| m.role != MessageRole::System)
-            .map(|m| {
-                json!({
-                    "role": m.role,
-                    "content": m.content,
-                })
-            })
-            .collect();
+        let (system, messages) = crate::wire::anthropic_system_and_messages(&request.messages);
 
         let mut body = json!({
             "model": request.model,
@@ -286,23 +270,7 @@ impl ChatProvider for AnthropicProvider {
     ) -> Result<Box<dyn futures::Stream<Item = Result<ChatStreamChunk>> + Send + Unpin>> {
         let url = format!("{}/v1/messages", self.api_base.trim_end_matches('/'));
 
-        let system = request
-            .messages
-            .iter()
-            .find(|m| m.role == MessageRole::System)
-            .map(|m| m.content.clone());
-
-        let messages: Vec<_> = request
-            .messages
-            .iter()
-            .filter(|m| m.role != MessageRole::System)
-            .map(|m| {
-                json!({
-                    "role": m.role,
-                    "content": m.content,
-                })
-            })
-            .collect();
+        let (system, messages) = crate::wire::anthropic_system_and_messages(&request.messages);
 
         let mut body = json!({
             "model": request.model,

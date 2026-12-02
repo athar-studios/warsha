@@ -21,6 +21,7 @@ mod openai;
 mod provider_setup;
 mod provider_update;
 mod secrets;
+mod wire;
 
 pub use anthropic::AnthropicProvider;
 pub use env_llm::EnvLlmConfig;
