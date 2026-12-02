@@ -280,10 +280,7 @@ impl ChatProvider for OpenAIProvider {
 
         let body = json!({
             "model": request.model,
-            "messages": request.messages.iter().map(|m| json!({
-                "role": m.role,
-                "content": m.content,
-            })).collect::<Vec<_>>(),
+            "messages": crate::wire::openai_messages(&request.messages),
             "temperature": request.temperature,
             "max_tokens": request.max_tokens,
             "stream": request.stream,
@@ -350,10 +347,7 @@ impl ChatProvider for OpenAIProvider {
 
         let body = json!({
             "model": request.model,
-            "messages": request.messages.iter().map(|m| json!({
-                "role": m.role,
-                "content": m.content,
-            })).collect::<Vec<_>>(),
+            "messages": crate::wire::openai_messages(&request.messages),
             "temperature": request.temperature,
             "max_tokens": request.max_tokens,
             "stream": true,
