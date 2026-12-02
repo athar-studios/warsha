@@ -153,7 +153,11 @@ export function NewProjectDialog({
   };
 
   const handleConfirmAccept = async (): Promise<void> => {
-    if (!client || !confirm || !pendingMeta) return;
+    if (!confirm || !pendingMeta) return;
+    if (!client) {
+      setError(t('startup.errors.daemon_unreachable'));
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -195,6 +199,9 @@ export function NewProjectDialog({
     setPendingMeta(null);
     try {
       const projectName = name.trim() || deriveProjectName(trimmedIdea);
+      if (!client && !onSubmit) {
+        throw new Error(t('startup.errors.daemon_unreachable'));
+      }
       if (onSubmit) {
         if (!client) {
           await onSubmit(projectName, trimmedIdea, undefined, undefined);
@@ -1181,7 +1188,15 @@ export default function HomePage(): React.ReactElement {
   };
 
   const handleStartSubmit = (): void => {
-    if (!idea.trim() || startAction.pending || !capabilities.provider) return;
+    if (!idea.trim() || startAction.pending) return;
+    if (!client) {
+      setComposerError(t('startup.errors.daemon_unreachable'));
+      return;
+    }
+    if (!capabilities.provider) {
+      setComposerError(t('home.provider_add'));
+      return;
+    }
     if (showProviderWarning) return;
     const validationError = validateProjectSource(sourceValue, githubStatus, t);
     if (validationError) {
