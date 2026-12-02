@@ -300,6 +300,11 @@ impl OneClickProvider {
 /// request: a base URL can carry a token in its query string, and an error
 /// message is the one string that reliably ends up in a log.
 pub async fn probe_endpoint(base_url: &str, api_key: &str) -> HealthCheck {
+    // A blank key is never put on the wire: `Authorization: Bearer ` is what turns a
+    // key that could not be read into a provider-side 401 that blames the provider.
+    if api_key.trim().is_empty() {
+        return unhealthy(crate::STORED_KEY_UNREADABLE.to_string());
+    }
     let url = format!("{}/models", base_url.trim_end_matches('/'));
     let client = match Client::builder().timeout(PROBE_TIMEOUT).build() {
         Ok(client) => client,
@@ -348,6 +353,9 @@ pub async fn probe_endpoint(base_url: &str, api_key: &str) -> HealthCheck {
 ///
 /// Keys are never echoed in errors; bodies are scrubbed using [`crate::scrub_key`].
 pub async fn probe_models(base_url: &str, api_key: &str) -> Result<Vec<ModelInfo>, ProviderError> {
+    if api_key.trim().is_empty() {
+        return Err(ProviderError::stored_key_unreadable());
+    }
     let url = format!("{}/models", base_url.trim_end_matches('/'));
     let client = match Client::builder().timeout(PROBE_TIMEOUT).build() {
         Ok(client) => client,
@@ -457,6 +465,20 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
     use std::thread;
+
+    #[tokio::test]
+    async fn a_blank_key_is_never_sent_to_the_endpoint() {
+        // Port 1 would refuse the connection; the answer must come before any I/O.
+        let health = probe_endpoint("http://127.0.0.1:1/v1", "  ").await;
+        assert!(!health.healthy);
+        assert_eq!(
+            health.error.as_deref(),
+            Some(crate::STORED_KEY_UNREADABLE),
+            "a blank key is reported as unreadable, not as an unreachable endpoint"
+        );
+        let err = probe_models("http://127.0.0.1:1/v1", "").await.unwrap_err();
+        assert!(err.is_stored_key_unreadable());
+    }
 
     #[test]
     fn connection_test_passes_when_all_three_inputs_are_valid() {

@@ -60,6 +60,31 @@ pub const PROVIDER_KEYCHAIN_SERVICE: &str = "warsha-provider";
 /// Bounding keychain operations prevents wedging startup, health probes, or provider management.
 pub const KEYCHAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// The stable text of the error a stored key that exists but cannot be used
+/// produces (decrypt failure, truncated or foreign master key, unparsable secrets
+/// file, or a blank value).
+///
+/// It is the contract between the secret stores and everything above them
+/// (`providers.test`, `providers.list`, `providers.auth_status`, the desktop
+/// Settings row): a key that cannot be read is **never** turned into an empty
+/// string and sent to the provider as `Bearer `. It is never reported as a
+/// plain missing key either, because the remedy differs
+/// ("re-enter it" versus "add one").
+pub const STORED_KEY_UNREADABLE: &str = "stored key could not be read; re-enter it";
+
+impl ProviderError {
+    /// The typed "a key is stored but cannot be read" error. Carries no account
+    /// name, no path and no secret material.
+    pub fn stored_key_unreadable() -> Self {
+        ProviderError::StoredKeyUnreadable
+    }
+
+    /// True for the error [`ProviderError::stored_key_unreadable`] builds.
+    pub fn is_stored_key_unreadable(&self) -> bool {
+        matches!(self, ProviderError::StoredKeyUnreadable)
+    }
+}
+
 /// One provider key, addressed by the provider's name.
 ///
 /// Async because the keychain seam it wraps is (`store_key`/`load_key` are
@@ -108,11 +133,20 @@ impl KeychainSecretStore {
 #[async_trait]
 impl SecretStore for KeychainSecretStore {
     async fn store(&self, account: &str, key: &str) -> Result<()> {
+        if key.trim().is_empty() {
+            return Err(ProviderError::Auth("the API key is empty".to_string()));
+        }
         store_key(&Self::credentials(account), Self::SERVICE, account, key).await
     }
 
     async fn load(&self, account: &str) -> Result<String> {
-        load_key(&Self::credentials(account), Self::SERVICE, account).await
+        let key = load_key(&Self::credentials(account), Self::SERVICE, account).await?;
+        // An entry the keychain answers with a blank value is a damaged entry, not a
+        // key: sending it would put `Bearer ` on the wire.
+        if key.trim().is_empty() {
+            return Err(ProviderError::stored_key_unreadable());
+        }
+        Ok(key)
     }
 
     async fn delete(&self, account: &str) -> Result<()> {
@@ -236,26 +270,30 @@ fn create_restricted_file(path: &Path) -> std::io::Result<std::fs::File> {
         .open(path)
 }
 
+/// Read the wrapping key without ever creating one: a missing or malformed key file
+/// next to existing ciphertext means that ciphertext is unreadable, and a freshly
+/// generated key would only make that permanent while looking like success.
+fn read_master_key(key_path: &Path) -> Result<[u8; 32]> {
+    let bytes = std::fs::read(key_path).map_err(|_| ProviderError::stored_key_unreadable())?;
+    if bytes.len() != 32 {
+        return Err(ProviderError::stored_key_unreadable());
+    }
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&bytes);
+    Ok(key)
+}
+
 fn get_or_create_master_key(key_path: &Path) -> Result<[u8; 32]> {
     if key_path.exists() {
-        let bytes = std::fs::read(key_path)
-            .map_err(|_| ProviderError::Auth("fallback load failed".to_string()))?;
-        if bytes.len() != 32 {
-            return Err(ProviderError::Auth("fallback load failed".to_string()));
-        }
-        let mut key = [0u8; 32];
-        key.copy_from_slice(&bytes);
-        Ok(key)
-    } else {
-        let mut key = [0u8; 32];
-        rand::rng().fill_bytes(&mut key);
-        let mut file = create_restricted_file(key_path)
-            .map_err(|_| ProviderError::Auth("fallback store failed".to_string()))?;
-        std::io::Write::write_all(&mut file, &key)
-            .map_err(|_| ProviderError::Auth("fallback store failed".to_string()))?;
-        let _ = set_restricted_permissions(key_path);
-        Ok(key)
+        return read_master_key(key_path);
     }
+    let mut key = [0u8; 32];
+    rand::rng().fill_bytes(&mut key);
+    let mut file = create_restricted_file(key_path)
+        .map_err(|_| ProviderError::Auth("fallback store failed".to_string()))?;
+    std::io::Write::write_all(&mut file, &key)
+        .map_err(|_| ProviderError::Auth("fallback store failed".to_string()))?;
+    Ok(key)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -326,6 +364,9 @@ impl EncryptedFileSecretStore {
 #[async_trait]
 impl SecretStore for EncryptedFileSecretStore {
     async fn store(&self, account: &str, secret: &str) -> Result<()> {
+        if secret.trim().is_empty() {
+            return Err(ProviderError::Auth("the API key is empty".to_string()));
+        }
         let _guard = self.lock.lock().await;
 
         if !self.data_dir.exists() {
@@ -333,13 +374,17 @@ impl SecretStore for EncryptedFileSecretStore {
                 .map_err(|_| ProviderError::Auth("fallback store failed".to_string()))?;
         }
 
-        let mut master_key = get_or_create_master_key(&self.key_path)?;
-
+        // Never replace the wrapping key while existing ciphertext needs it.
+        let mut master_key = if self.file_path.exists() {
+            read_master_key(&self.key_path)?
+        } else {
+            get_or_create_master_key(&self.key_path)?
+        };
         let mut file_content = if self.file_path.exists() {
             let data = std::fs::read_to_string(&self.file_path)
-                .map_err(|_| ProviderError::Auth("fallback store failed".to_string()))?;
+                .map_err(|_| ProviderError::stored_key_unreadable())?;
             serde_json::from_str::<EncryptedSecretsFile>(&data)
-                .map_err(|_| ProviderError::Auth("fallback store failed".to_string()))?
+                .map_err(|_| ProviderError::stored_key_unreadable())?
         } else {
             EncryptedSecretsFile {
                 version: 1,
@@ -384,43 +429,44 @@ impl SecretStore for EncryptedFileSecretStore {
     async fn load(&self, account: &str) -> Result<String> {
         let _guard = self.lock.lock().await;
 
+        let no_key = || ProviderError::Auth(format!("no API key is stored for provider {account}"));
         if !self.file_path.exists() {
-            return Err(ProviderError::Auth(format!(
-                "no API key is stored for provider {account}"
-            )));
+            return Err(no_key());
         }
 
-        let data = std::fs::read_to_string(&self.file_path)
-            .map_err(|_| ProviderError::Auth("fallback load failed".to_string()))?;
-        let file_content: EncryptedSecretsFile = serde_json::from_str(&data)
-            .map_err(|_| ProviderError::Auth("fallback load failed".to_string()))?;
+        // From here on an entry may exist, so every failure is "stored but cannot be
+        // read" (typed), never a missing key and never an empty string.
+        let unreadable = |stage: &str| {
+            tracing::warn!(stage, "encrypted secret entry could not be read");
+            ProviderError::stored_key_unreadable()
+        };
+        let data = std::fs::read_to_string(&self.file_path).map_err(|_| unreadable("read"))?;
+        let file_content: EncryptedSecretsFile =
+            serde_json::from_str(&data).map_err(|_| unreadable("parse"))?;
 
-        let entry = file_content.accounts.get(account).ok_or_else(|| {
-            ProviderError::Auth(format!("no API key is stored for provider {account}"))
-        })?;
+        let entry = file_content.accounts.get(account).ok_or_else(no_key)?;
 
         let nonce_bytes = BASE64_STANDARD
             .decode(&entry.nonce)
-            .map_err(|_| ProviderError::Auth("fallback load failed".to_string()))?;
+            .map_err(|_| unreadable("nonce"))?;
         if nonce_bytes.len() != 24 {
-            return Err(ProviderError::Auth("fallback load failed".to_string()));
+            return Err(unreadable("nonce-length"));
         }
-
         let ciphertext_bytes = BASE64_STANDARD
             .decode(&entry.ciphertext)
-            .map_err(|_| ProviderError::Auth("fallback load failed".to_string()))?;
+            .map_err(|_| unreadable("ciphertext"))?;
 
-        let mut master_key = get_or_create_master_key(&self.key_path)?;
+        let mut master_key = read_master_key(&self.key_path).map_err(|_| unreadable("key"))?;
         let cipher = XChaCha20Poly1305::new(Key::from_slice(&master_key));
         master_key.zeroize();
 
         let decrypted = cipher
             .decrypt(XNonce::from_slice(&nonce_bytes), ciphertext_bytes.as_ref())
-            .map_err(|_| ProviderError::Auth("fallback load failed".to_string()))?;
-
-        let key_str = String::from_utf8(decrypted)
-            .map_err(|_| ProviderError::Auth("fallback load failed".to_string()))?;
-
+            .map_err(|_| unreadable("decrypt"))?;
+        let key_str = String::from_utf8(decrypted).map_err(|_| unreadable("utf8"))?;
+        if key_str.trim().is_empty() {
+            return Err(unreadable("blank"));
+        }
         Ok(key_str)
     }
 
@@ -532,10 +578,15 @@ impl SecretStore for FallbackSecretStore {
             Ok(Ok(val)) => Ok(val),
             Ok(Err(primary_err)) => match self.fallback.load(account).await {
                 Ok(val) => Ok(val),
+                // A fallback entry that exists but cannot be decrypted is the
+                // more specific truth than the keychain's "no entry": report it
+                // so the owner is told to re-enter the key, not to add one.
+                Err(fallback_err) if fallback_err.is_stored_key_unreadable() => Err(fallback_err),
                 Err(_) => Err(primary_err),
             },
             Err(_) => match self.fallback.load(account).await {
                 Ok(val) => Ok(val),
+                Err(fallback_err) if fallback_err.is_stored_key_unreadable() => Err(fallback_err),
                 Err(_) => Err(ProviderError::Auth(format!(
                     "keychain timed out after {}s",
                     self.primary_timeout.as_secs()
@@ -839,7 +890,7 @@ mod tests {
         std::fs::write(store.file_path(), b"corrupted data").expect("write corrupt");
         let err = store.load("test").await.unwrap_err();
         let err_str = err.to_string();
-        assert!(err_str.contains("fallback load failed"));
+        assert!(err_str.contains(STORED_KEY_UNREADABLE));
         assert!(!err_str.contains(sensitive_key));
     }
 
@@ -892,5 +943,72 @@ mod tests {
             .await
             .expect("loaded despite primary timeout");
         assert_eq!(loaded, secret);
+    }
+
+    #[tokio::test]
+    async fn an_entry_that_cannot_be_decrypted_is_a_typed_error_never_an_empty_key() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let store = EncryptedFileSecretStore::new(tmp.path()).expect("store");
+        store
+            .store("9router", "sk-live-secret-1234")
+            .await
+            .expect("store");
+
+        // The wrapping key is replaced by another 32-byte key (a profile restored
+        // from a backup, a key file regenerated by another build).
+        std::fs::write(store.key_path(), [7u8; 32]).expect("swap key");
+        let err = store.load("9router").await.expect_err("must not decrypt");
+        assert!(err.is_stored_key_unreadable(), "typed error, got {err}");
+        assert!(!err.to_string().contains("sk-live-secret-1234"));
+
+        // A missing key file is the same typed error and must NOT mint a new key.
+        std::fs::remove_file(store.key_path()).expect("rm key");
+        let err = store.load("9router").await.expect_err("no key file");
+        assert!(err.is_stored_key_unreadable(), "typed error, got {err}");
+        assert!(!store.key_path().exists(), "load must never create a key");
+
+        // A truncated key file likewise.
+        std::fs::write(store.key_path(), [1u8; 5]).expect("short key");
+        let err = store.load("9router").await.expect_err("short key");
+        assert!(err.is_stored_key_unreadable(), "typed error, got {err}");
+
+        // A genuinely absent account stays "no key", not "unreadable".
+        let err = store.load("other").await.expect_err("absent");
+        assert!(!err.is_stored_key_unreadable());
+    }
+
+    #[tokio::test]
+    async fn blank_keys_are_refused_on_store_and_on_read() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let store = EncryptedFileSecretStore::new(tmp.path()).expect("store");
+        assert!(store.store("a", "").await.is_err());
+        assert!(store.store("a", "  \n").await.is_err());
+        assert!(!store.file_path().exists());
+    }
+
+    #[tokio::test]
+    async fn fallback_surfaces_an_unreadable_fallback_entry_over_the_primary_miss() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let fallback = Arc::new(EncryptedFileSecretStore::new(tmp.path()).expect("store"));
+        fallback
+            .store("9router", "sk-abc-123456")
+            .await
+            .expect("store");
+        std::fs::write(fallback.key_path(), [9u8; 32]).expect("swap key");
+
+        // Primary has no entry (a different, ordinary error); fallback entry is broken.
+        let store = FallbackSecretStore::new(Arc::new(InMemorySecretStore::new()), fallback);
+        let err = store.load("9router").await.expect_err("unreadable");
+        assert!(err.is_stored_key_unreadable(), "got {err}");
+
+        // Primary hang: same answer.
+        let tmp2 = tempfile::tempdir().expect("tempdir");
+        let fallback2 = Arc::new(EncryptedFileSecretStore::new(tmp2.path()).expect("store"));
+        fallback2.store("x", "sk-abc-123456").await.expect("store");
+        std::fs::write(fallback2.key_path(), [9u8; 32]).expect("swap key");
+        let hung = FallbackSecretStore::new(Arc::new(HangingSecretStore), fallback2)
+            .with_primary_timeout(Duration::from_millis(30));
+        let err = hung.load("x").await.expect_err("unreadable");
+        assert!(err.is_stored_key_unreadable(), "got {err}");
     }
 }

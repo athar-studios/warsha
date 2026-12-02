@@ -872,7 +872,7 @@ async fn providers_test_persists_last_test_outcome_and_auth_start_returns_api_ke
     let auth_status = rpc
         .call("providers.auth_status", json!({ "name": "persisted-qwen" }))
         .await;
-    assert_eq!(auth_status, json!("Unauthenticated"));
+    assert_eq!(auth_status, json!("Authenticated"));
 
     // 3. Before any test, last_test_* fields are null and has_stored_key is true.
     let initial_list = rpc.call("providers.list", json!([])).await;
@@ -1002,4 +1002,56 @@ async fn providers_list_bounds_hanging_secret_store_and_omits_has_stored_key() {
     );
 
     second.shutdown().await;
+}
+
+#[tokio::test]
+async fn encrypted_custom_key_and_test_outcome_survive_restart_and_corruption_stops_io() {
+    use warsha_providers::{EncryptedFileSecretStore, SecretStore};
+    let dir = fresh_tempdir();
+    let data_dir = dir.path().join("data");
+    let endpoint = StubEndpoint::start(200);
+    let secrets = Arc::new(EncryptedFileSecretStore::new(&data_dir).expect("store"));
+    let (first, rpc) = daemon_over(&data_dir, secrets).await;
+    let mut params = add_params("9router", &endpoint.base_url, CANARY_KEY);
+    params["kind"] = json!("custom");
+    rpc.call("providers.add", params).await;
+    first.shutdown().await;
+
+    let reopened = Arc::new(EncryptedFileSecretStore::new(&data_dir).expect("reopen"));
+    assert_eq!(reopened.load("9router").await.expect("key"), CANARY_KEY);
+    let (second, rpc) = daemon_over(&data_dir, reopened.clone()).await;
+    assert_eq!(
+        rpc.call("providers.test", json!({"name":"9router"})).await["healthy"],
+        true
+    );
+    assert_eq!(
+        rpc.call("providers.auth_status", json!({"name":"9router"}))
+            .await,
+        json!("Authenticated")
+    );
+    second.shutdown().await;
+
+    let (third, rpc) = daemon_over(&data_dir, reopened.clone()).await;
+    let rows = rpc.call("providers.list", json!([])).await;
+    assert_eq!(rows[0]["last_test_ok"], true);
+    assert!(rows[0]["last_test_at"].is_u64());
+    assert!(rows[0]["last_test_error"].is_null());
+    let sent = endpoint.authorization_headers().len();
+    std::fs::write(reopened.key_path(), [42u8; 32]).expect("corrupt wrapping key");
+    let error = rpc
+        .call_refused("providers.test", json!({"name":"9router"}))
+        .await;
+    assert!(message(&error).contains("stored key could not be read; re-enter it"));
+    assert_eq!(
+        endpoint.authorization_headers().len(),
+        sent,
+        "no empty-key HTTP request"
+    );
+    let rows = rpc.call("providers.list", json!([])).await;
+    assert_eq!(rows[0]["last_test_ok"], false);
+    assert!(rows[0]["key_read_error"]
+        .as_str()
+        .expect("read error")
+        .contains("re-enter"));
+    third.shutdown().await;
 }

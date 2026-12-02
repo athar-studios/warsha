@@ -76,14 +76,16 @@ function createClient(overrides: Partial<WarshaClient> = {}): WarshaClient {
     listCustomModels: vi.fn().mockResolvedValue(DEFAULT_MODELS),
     listRoleRoutings: vi.fn().mockResolvedValue(DEFAULT_ROLES),
     providerAuthStatus: vi.fn().mockResolvedValue({ kind: 'none' }),
-    checkProviderModels: vi.fn().mockResolvedValue(
-      makeDiff(
-        'mock-provider',
-        [makeModelInfo('gpt-4o', 'GPT-4o'), makeModelInfo('gpt-4o-mini', 'GPT-4o Mini')],
-        [makeModelInfo('gpt-4o-mini', 'GPT-4o Mini')],
-        1
-      )
-    ),
+    checkProviderModels: vi
+      .fn()
+      .mockResolvedValue(
+        makeDiff(
+          'mock-provider',
+          [makeModelInfo('gpt-4o', 'GPT-4o'), makeModelInfo('gpt-4o-mini', 'GPT-4o Mini')],
+          [makeModelInfo('gpt-4o-mini', 'GPT-4o Mini')],
+          1
+        )
+      ),
     testProvider: vi.fn().mockResolvedValue(undefined),
     addProvider: vi.fn().mockResolvedValue(undefined),
     removeProvider: vi.fn().mockResolvedValue(undefined),
@@ -167,7 +169,9 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
     const client = createClient({
       checkProviderModels: vi
         .fn()
-        .mockRejectedValue(new Error('Unknown provider or endpoint connection failed: 502 Bad Gateway')),
+        .mockRejectedValue(
+          new Error('Unknown provider or endpoint connection failed: 502 Bad Gateway')
+        ),
     });
 
     renderSection(client);
@@ -186,7 +190,9 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
 
     const errorContainer = screen.getByTestId('provider-fetch-error-mock-provider');
     expect(
-      within(errorContainer).getByText(/Unknown provider or endpoint connection failed: 502 Bad Gateway/)
+      within(errorContainer).getByText(
+        /Unknown provider or endpoint connection failed: 502 Bad Gateway/
+      )
     ).toBeDefined();
 
     // Should NOT show diff list
@@ -227,8 +233,14 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
   it('supports model discovery inside Add Provider dialog with live list and manual fallback warning', async () => {
     const dialogDiffResult = makeDiff(
       'my-ollama',
-      [makeModelInfo('llama3:8b', 'Llama 3 8B'), makeModelInfo('qwen2.5-coder:7b', 'Qwen 2.5 Coder 7B')],
-      [makeModelInfo('llama3:8b', 'Llama 3 8B'), makeModelInfo('qwen2.5-coder:7b', 'Qwen 2.5 Coder 7B')],
+      [
+        makeModelInfo('llama3:8b', 'Llama 3 8B'),
+        makeModelInfo('qwen2.5-coder:7b', 'Qwen 2.5 Coder 7B'),
+      ],
+      [
+        makeModelInfo('llama3:8b', 'Llama 3 8B'),
+        makeModelInfo('qwen2.5-coder:7b', 'Qwen 2.5 Coder 7B'),
+      ],
       0
     );
 
@@ -326,7 +338,9 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
 
   it('N2a proving test: renders unknown fallback label when authStatus.kind is undefined', async () => {
     const client = createClient({
-      providerAuthStatus: vi.fn().mockResolvedValue({ kind: undefined } as unknown as { kind: 'none' }),
+      providerAuthStatus: vi
+        .fn()
+        .mockResolvedValue({ kind: undefined } as unknown as { kind: 'none' }),
     });
 
     renderSection(client, 'en');
@@ -344,7 +358,9 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
 
   it('N2a proving test (Arabic): renders غير معروف when authStatus.kind is undefined', async () => {
     const client = createClient({
-      providerAuthStatus: vi.fn().mockResolvedValue({ kind: undefined } as unknown as { kind: 'none' }),
+      providerAuthStatus: vi
+        .fn()
+        .mockResolvedValue({ kind: undefined } as unknown as { kind: 'none' }),
     });
 
     renderSection(client, 'ar');
@@ -387,27 +403,26 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
 
   describe('sanitizeSecretError', () => {
     it('strips duplicate HTTP prefixes and RPC envelopes', () => {
-      expect(
-        sanitizeSecretError('HTTP 400: HTTP 400: Bad Request')
-      ).toBe('HTTP 400: Bad Request');
+      expect(sanitizeSecretError('HTTP 400: HTTP 400: Bad Request')).toBe('HTTP 400: Bad Request');
 
-      expect(
-        sanitizeSecretError('RPC error -32603: HTTP 500: HTTP 500: Server Failure')
-      ).toBe('HTTP 500: Server Failure');
+      expect(sanitizeSecretError('RPC error -32603: HTTP 500: HTTP 500: Server Failure')).toBe(
+        'HTTP 500: Server Failure'
+      );
     });
 
     it('sanitizes raw RPC JSON dump into clean user message', () => {
       expect(
-        sanitizeSecretError('HTTP 401: {"error":{"message":"Incorrect API key provided: sk-abcdef12345"}}', 'sk-abcdef12345')
+        sanitizeSecretError(
+          'HTTP 401: {"error":{"message":"Incorrect API key provided: sk-abcdef12345"}}',
+          'sk-abcdef12345'
+        )
       ).toBe('HTTP 401: Incorrect API key provided: [redacted]');
 
-      expect(
-        sanitizeSecretError('HTTP 400: HTTP 400: {"error":"Model not supported"}')
-      ).toBe('HTTP 400: Model not supported');
+      expect(sanitizeSecretError('HTTP 400: HTTP 400: {"error":"Model not supported"}')).toBe(
+        'HTTP 400: Model not supported'
+      );
 
-      expect(
-        sanitizeSecretError('{"message":"Rate limit reached"}')
-      ).toBe('Rate limit reached');
+      expect(sanitizeSecretError('{"message":"Rate limit reached"}')).toBe('Rate limit reached');
     });
 
     it('redacts sensitive API keys and tokens', () => {
@@ -459,7 +474,11 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
 
   it('resets save button loading state on failure when adding a provider', async () => {
     const client = createClient({
-      addProvider: vi.fn().mockRejectedValue(new Error('HTTP 401: HTTP 401: {"error":{"message":"Unauthorized key"}}')),
+      addProvider: vi
+        .fn()
+        .mockRejectedValue(
+          new Error('HTTP 401: HTTP 401: {"error":{"message":"Unauthorized key"}}')
+        ),
     });
     renderSection(client, 'en');
 
@@ -555,9 +574,7 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
     ];
     const listProviders = vi.fn().mockResolvedValue(providers);
     const addProvider = vi.fn().mockResolvedValue(undefined);
-    const providerAuthStart = vi
-      .fn()
-      .mockResolvedValue({ kind: 'api_key', name: '9router' });
+    const providerAuthStart = vi.fn().mockResolvedValue({ kind: 'api_key', name: '9router' });
     const client = createClient({
       listProviders,
       addProvider,
@@ -584,7 +601,9 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
     expect(dialog.textContent).toContain('Log in to 9router');
     const nameInput = within(dialog).getByTestId('provider-form-name').querySelector('input')!;
     const kindSelect = within(dialog).getByTestId('provider-form-kind').querySelector('select')!;
-    const apiBaseInput = within(dialog).getByTestId('provider-form-api-base').querySelector('input')!;
+    const apiBaseInput = within(dialog)
+      .getByTestId('provider-form-api-base')
+      .querySelector('input')!;
     const keyInput = within(dialog).getByTestId('provider-form-key').querySelector('input')!;
 
     expect(nameInput.value).toBe('9router');
@@ -595,7 +614,9 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
     expect(keyInput.required).toBe(true);
 
     fireEvent.change(keyInput, { target: { value: 'sk-fresh-9router-key' } });
-    const saveBtn = dialog.querySelector('[data-action="settings.provider.add.save"]') as HTMLElement;
+    const saveBtn = dialog.querySelector(
+      '[data-action="settings.provider.add.save"]'
+    ) as HTMLElement;
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
@@ -657,5 +678,32 @@ describe('ModelsSection - Model Discovery & Live List Diff', () => {
       expect(row.querySelector('[data-action="settings.provider.login"]')).not.toBeNull();
     });
     expect(row.querySelector('[data-action="settings.provider.disconnect"]')).not.toBeNull();
+  });
+});
+
+describe('persisted provider status', () => {
+  it.each([
+    { last_test_ok: true, last_test_at: 1700000000, label: 'Connection OK' },
+    { last_test_ok: false, last_test_error: 'HTTP 403', label: 'Test failed' },
+    { last_test_ok: null, label: 'Not tested yet' },
+    {
+      key_read_error: 'stored key could not be read; re-enter it',
+      label: 'Key unreadable — re-enter it',
+    },
+  ])('renders stored state $label after remount', async ({ label, ...state }) => {
+    const client = createClient({
+      listProviders: vi
+        .fn()
+        .mockResolvedValue([
+          { name: '9router', kind: 'custom', enabled: true, has_stored_key: true, ...state },
+        ]),
+    });
+    renderSection(client);
+    const row = await screen.findByTestId('provider-row-9router');
+    expect(within(row).getByText(label)).toBeDefined();
+    if (!state.key_read_error) expect(within(row).getByText('Signed in')).toBeDefined();
+    if (state.last_test_at)
+      expect(row.querySelector('time')?.dateTime).toBe('2023-11-14T22:13:20.000Z');
+    if (state.last_test_error) expect(within(row).getByText('HTTP 403')).toBeDefined();
   });
 });

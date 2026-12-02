@@ -44,7 +44,7 @@ pub use provider_update::{
 pub use secrets::{
     clear_fallback_store, fallback_store, set_fallback_store, EncryptedFileSecretStore,
     FallbackSecretStore, InMemorySecretStore, KeychainSecretStore, SecretStore, KEYCHAIN_TIMEOUT,
-    PROVIDER_KEYCHAIN_SERVICE, SECRETS_KEY_FILE, SECRETS_MAP_FILE,
+    PROVIDER_KEYCHAIN_SERVICE, SECRETS_KEY_FILE, SECRETS_MAP_FILE, STORED_KEY_UNREADABLE,
 };
 
 #[derive(Error, Debug, Clone)]
@@ -55,6 +55,8 @@ pub enum ProviderError {
     ModelNotFound(String),
     #[error("Authentication failed: {0}")]
     Auth(String),
+    #[error("stored key could not be read; re-enter it")]
+    StoredKeyUnreadable,
     #[error("Rate limited: {0}")]
     RateLimited(String),
     #[error("Quota exhausted: {0}")]

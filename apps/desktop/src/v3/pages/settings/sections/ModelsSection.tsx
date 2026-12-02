@@ -161,7 +161,7 @@ export function ModelsSection(): React.ReactElement {
       setProviders(provList);
       setCustomModels(modList);
       setRoleRoutings(rotList);
-      
+
       const statuses: Record<string, AuthStatus> = {};
       for (const p of provList) {
         try {
@@ -279,38 +279,35 @@ export function ModelsSection(): React.ReactElement {
     }
   });
 
-  const dialogFetchModelsAction = useAction(
-    'settings.provider.models.fetch',
-    async () => {
-      const cleanKey = formKey.trim();
-      const cleanUrl = formApiBase.trim();
-      const cleanName = formName.trim() || 'custom';
-      if (!cleanKey) {
-        setFormError(t('onboarding.validation_key_required'));
-        return;
-      }
-      setDialogModelsError(null);
-      setFormError(null);
-      try {
-        const diff = await client?.checkProviderModels(cleanName, {
-          api_base: cleanUrl || undefined,
-          key: cleanKey,
-          kind: formKind,
-        });
-        const models = diff?.updated_catalog ?? [];
-        setDialogDiscoveredModels(models);
-        setDialogDiscoveredFetched(true);
-        if (models.length > 0 && !dialogSelectedModel) {
-          setDialogSelectedModel(models[0].id);
-        }
-      } catch (err) {
-        const cleanMsg = sanitizeSecretError(err, cleanKey);
-        setDialogModelsError(
-          cleanMsg || t('settings.providers.models_fetch_failed', { error: 'Unknown' })
-        );
-      }
+  const dialogFetchModelsAction = useAction('settings.provider.models.fetch', async () => {
+    const cleanKey = formKey.trim();
+    const cleanUrl = formApiBase.trim();
+    const cleanName = formName.trim() || 'custom';
+    if (!cleanKey) {
+      setFormError(t('onboarding.validation_key_required'));
+      return;
     }
-  );
+    setDialogModelsError(null);
+    setFormError(null);
+    try {
+      const diff = await client?.checkProviderModels(cleanName, {
+        api_base: cleanUrl || undefined,
+        key: cleanKey,
+        kind: formKind,
+      });
+      const models = diff?.updated_catalog ?? [];
+      setDialogDiscoveredModels(models);
+      setDialogDiscoveredFetched(true);
+      if (models.length > 0 && !dialogSelectedModel) {
+        setDialogSelectedModel(models[0].id);
+      }
+    } catch (err) {
+      const cleanMsg = sanitizeSecretError(err, cleanKey);
+      setDialogModelsError(
+        cleanMsg || t('settings.providers.models_fetch_failed', { error: 'Unknown' })
+      );
+    }
+  });
 
   const testProviderAction = useAction('settings.provider.test', async (providerName: string) => {
     if (!client) return;
@@ -320,6 +317,8 @@ export function ModelsSection(): React.ReactElement {
     } catch (err) {
       setTestResults((prev) => ({ ...prev, [providerName]: 'fail' }));
       throw err;
+    } finally {
+      setProviders(await client.listProviders());
     }
   });
 
@@ -369,11 +368,7 @@ export function ModelsSection(): React.ReactElement {
     }
     setModelFormError(null);
     if (client) {
-      await client.addCustomModel(
-        prov,
-        modId,
-        modelDisplayInput.trim() || undefined
-      );
+      await client.addCustomModel(prov, modId, modelDisplayInput.trim() || undefined);
     }
     setModelIdInput('');
     setModelDisplayInput('');
@@ -457,7 +452,14 @@ export function ModelsSection(): React.ReactElement {
         description={t('settings.section.models.desc')}
         scope={<span className="v3-settings-scope">{t('settings.scope.system')}</span>}
       >
-        <div style={{ padding: 'var(--w-space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--w-space-3)' }}>
+        <div
+          style={{
+            padding: 'var(--w-space-4)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--w-space-3)',
+          }}
+        >
           <Skeleton variant="text" />
           <Skeleton variant="text" />
           <Skeleton variant="text" />
@@ -467,7 +469,10 @@ export function ModelsSection(): React.ReactElement {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--w-space-5)' }} data-testid="settings-section-models">
+    <div
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--w-space-5)' }}
+      data-testid="settings-section-models"
+    >
       <SettingsSection
         title={t('settings.section.models')}
         description={t('settings.section.models.desc')}
@@ -488,7 +493,15 @@ export function ModelsSection(): React.ReactElement {
         {loadFailed && (
           <div style={{ padding: 'var(--w-space-4)' }}>
             <Banner variant="danger">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--w-space-3)', flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 'var(--w-space-3)',
+                  flexWrap: 'wrap',
+                }}
+              >
                 <span>{loadError ?? t('common.error')}</span>
                 <Button
                   size="sm"
@@ -520,20 +533,24 @@ export function ModelsSection(): React.ReactElement {
         ) : (
           <div>
             {providers.map((p) => {
-              const testState = testResults[p.name];
+              const testState =
+                testResults[p.name] ??
+                (p.last_test_ok === true ? 'ok' : p.last_test_ok === false ? 'fail' : undefined);
               const catalog = fetchedModels[p.name];
               const authStatus = authStatuses[p.name];
               const isCustomOrEndpoint = p.kind === 'custom' || Boolean(p.api_base);
-              const rawKind = authStatus?.kind as string | undefined;
+              const rawKind = p.key_read_error
+                ? 'unreadable'
+                : p.has_stored_key === true
+                  ? 'authenticated'
+                  : (authStatus?.kind as string | undefined);
               const hasMeaningfulAuth = Boolean(
                 rawKind &&
-                  rawKind !== 'none' &&
-                  rawKind !== 'unknown' &&
-                  t(`settings.providers.auth.${rawKind}`) !==
-                    `settings.providers.auth.${rawKind}`
+                rawKind !== 'none' &&
+                rawKind !== 'unknown' &&
+                t(`settings.providers.auth.${rawKind}`) !== `settings.providers.auth.${rawKind}`
               );
-              const showAuthBadge =
-                Boolean(authStatus) && (!isCustomOrEndpoint || hasMeaningfulAuth);
+              const showAuthBadge = !isCustomOrEndpoint || hasMeaningfulAuth;
               return (
                 <div
                   key={p.name}
@@ -549,15 +566,29 @@ export function ModelsSection(): React.ReactElement {
                       <bdi dir="ltr">{p.name}</bdi>
                     </div>
                     <div className="v3-settings-row-subtitle">
-                      <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 'var(--w-space-2)', alignItems: 'center' }}>
-                        <bdi dir="auto">{t(`settings.providers.kind.${p.kind}`) !== `settings.providers.kind.${p.kind}` ? t(`settings.providers.kind.${p.kind}`) : p.kind}</bdi>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          flexWrap: 'wrap',
+                          gap: 'var(--w-space-2)',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <bdi dir="auto">
+                          {t(`settings.providers.kind.${p.kind}`) !==
+                          `settings.providers.kind.${p.kind}`
+                            ? t(`settings.providers.kind.${p.kind}`)
+                            : p.kind}
+                        </bdi>
                         {p.api_base && (
                           <bdi dir="ltr" className="v3-settings-uri">
                             {p.api_base}
                           </bdi>
                         )}
                         {catalog && (
-                          <span>{t('settings.providers.models_fetched', { count: catalog.length })}</span>
+                          <span>
+                            {t('settings.providers.models_fetched', { count: catalog.length })}
+                          </span>
                         )}
                         {showAuthBadge && (
                           <span>
@@ -578,15 +609,27 @@ export function ModelsSection(): React.ReactElement {
                           : t('settings.providers.status.disabled')
                       }
                     />
-                    {testState && (
-                      <StatusPill
-                        status={testState === 'ok' ? 'done' : 'failed'}
-                        label={
-                          testState === 'ok'
-                            ? t('settings.providers.test.ok')
-                            : t('settings.providers.test.fail')
-                        }
-                      />
+                    <StatusPill
+                      status={
+                        testState === 'ok' ? 'done' : testState === 'fail' ? 'failed' : 'idle'
+                      }
+                      label={
+                        testState === 'ok'
+                          ? t('settings.providers.test.ok')
+                          : testState === 'fail'
+                            ? t('settings.providers.test.fail')
+                            : t('settings.providers.test.never')
+                      }
+                    />
+                    {p.last_test_at != null && (
+                      <time dateTime={new Date(p.last_test_at * 1000).toISOString()}>
+                        {new Date(p.last_test_at * 1000).toLocaleString()}
+                      </time>
+                    )}
+                    {(p.key_read_error || p.last_test_error) && (
+                      <bdi dir="auto">
+                        {sanitizeSecretError(p.key_read_error || p.last_test_error)}
+                      </bdi>
                     )}
                   </div>
                   <div className="v3-settings-row-actions">
@@ -771,13 +814,19 @@ export function ModelsSection(): React.ReactElement {
       <Card title={t('settings.models.title')}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--w-space-4)' }}>
           {customModels.length === 0 ? (
-            <p style={{ margin: 0, color: 'var(--w-text-muted)', fontSize: 'var(--w-font-size-sm)' }}>
+            <p
+              style={{ margin: 0, color: 'var(--w-text-muted)', fontSize: 'var(--w-font-size-sm)' }}
+            >
               {t('settings.models.empty')}
             </p>
           ) : (
             <div>
               {customModels.map((m) => (
-                <div key={`${m.provider}::${m.modelId}`} className="v3-settings-row" data-testid={`model-row-${m.modelId}`}>
+                <div
+                  key={`${m.provider}::${m.modelId}`}
+                  className="v3-settings-row"
+                  data-testid={`model-row-${m.modelId}`}
+                >
                   <div className="v3-settings-row-main">
                     <div className="v3-settings-row-title">
                       <bdi dir="ltr">{m.modelId}</bdi>
@@ -883,7 +932,12 @@ export function ModelsSection(): React.ReactElement {
             }}
           >
             <thead>
-              <tr style={{ backgroundColor: 'var(--w-sunken)', borderBlockEnd: 'var(--w-border-width) solid var(--w-line)' }}>
+              <tr
+                style={{
+                  backgroundColor: 'var(--w-sunken)',
+                  borderBlockEnd: 'var(--w-border-width) solid var(--w-line)',
+                }}
+              >
                 <th scope="col" style={{ padding: 'var(--w-space-2)', textAlign: 'start' }}>
                   {t('settings.roles.col.role')}
                 </th>
@@ -903,7 +957,10 @@ export function ModelsSection(): React.ReactElement {
                   ...modelOptions.map((o) => ({ value: o.value, label: o.label })),
                 ];
                 return (
-                  <tr key={role} style={{ borderBlockEnd: 'var(--w-border-width) solid var(--w-line)' }}>
+                  <tr
+                    key={role}
+                    style={{ borderBlockEnd: 'var(--w-border-width) solid var(--w-line)' }}
+                  >
                     <td style={{ padding: 'var(--w-space-2)' }}>{t(`settings.role.${role}`)}</td>
                     <td style={{ padding: 'var(--w-space-2)' }}>
                       <Select
@@ -1077,11 +1134,7 @@ export function ModelsSection(): React.ReactElement {
             )}
 
           <div className="v3-settings-dialog-actions">
-            <Button
-              variant="ghost"
-              data-action="settings.dialog.cancel"
-              onClick={closeAddDialog}
-            >
+            <Button variant="ghost" data-action="settings.dialog.cancel" onClick={closeAddDialog}>
               {t('common.cancel')}
             </Button>
             <Button
