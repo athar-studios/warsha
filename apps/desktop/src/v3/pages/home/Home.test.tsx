@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
   CustomModelRecord,
   GateSummary,
@@ -1488,6 +1488,31 @@ describe('HomePage provider health gating & error honesty (CLEAN-6 DEFECT 2)', (
       expect(client.createProject).toHaveBeenCalledTimes(1);
       expect(client.startRun).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('keeps project-only creation usable when provider health blocks runs', async () => {
+    const client = makeMockClient({
+      listProviders: vi
+        .fn()
+        .mockResolvedValue([
+          { name: 'open_router', kind: 'custom', enabled: true, last_test_ok: false },
+        ]),
+    });
+    await renderHome({ client, locale: 'en' });
+    await waitFor(() => expect(screen.getByTestId('home-provider-warning')).toBeDefined());
+    fireEvent.click(screen.getByTestId('home-new-project-open'));
+    fireEvent.change(
+      within(screen.getByTestId('new-project-dialog')).getByRole('textbox', { name: 'Your idea' }),
+      {
+        target: { value: 'Create a project without starting a run' },
+      }
+    );
+    const dialog = screen.getByTestId('new-project-dialog');
+    const create = within(dialog).getByRole('button', { name: 'Create' });
+    expect((create as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(create);
+    await waitFor(() => expect(client.createProject).toHaveBeenCalledTimes(1));
+    expect(client.startRun).not.toHaveBeenCalled();
   });
 
   it('hides warning banner and keeps Start enabled when routed provider has last_test_ok: true', async () => {
