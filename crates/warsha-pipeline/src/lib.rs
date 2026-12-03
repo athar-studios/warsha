@@ -2914,6 +2914,28 @@ impl<S: SettingsProvider> PipelineEngine<S> {
         // back to "en" when that row is missing or its language is blank.
         result = result.replace("{{language}}", language);
 
+        // Harness templates may omit placeholders entirely. Context is run data,
+        // not an optional feature of a template: preserve every upstream artifact
+        // even for custom/persisted harnesses, without duplicating rendered bodies.
+        if let Some(artifacts) = context.as_object() {
+            let mut names: Vec<_> = artifacts.keys().collect();
+            names.sort();
+            for name in names {
+                if name == "change_request_notes" {
+                    continue;
+                }
+                if let Some(content) = artifacts[name]
+                    .get("content")
+                    .and_then(|value| value.as_str())
+                    .filter(|content| !content.trim().is_empty())
+                {
+                    if !result.contains(content) {
+                        result.push_str(&format!("\n\n## Run artifact: {name}\n\n{content}\n"));
+                    }
+                }
+            }
+        }
+
         // Inject change-request feedback if present
         if let Some(feedback) = context
             .get("change_request_notes")
@@ -3732,11 +3754,178 @@ mod tests {
         }
     }
 
-    /// ENGINE E1 slice: the prompt is rendered in the *project's* language.
-    ///
-    /// The renderer used to hardcode `"en"` for `{{language}}`, so an Arabic
-    /// project still received English prompts. These tests pin the rendered value
-    /// to the project row and pin the safe `"en"` fallback.
+    /// Offline end-to-end payload witnesses for upstream artifact propagation.
+    mod upstream_context {
+        use super::e1_language::{project_in, RecordingProvider};
+        use super::*;
+
+        #[tokio::test]
+        async fn placeholder_free_custom_templates_keep_all_artifacts_without_duplicates() {
+            let store = temp_store().await;
+            let engine = PipelineEngine::new(store, setup_providers_with_mock(), setup_settings());
+            let context = serde_json::json!({
+                "idea": { "content": "ORIGINAL PRODUCT IDEA" },
+                "brief": { "content": "PROJECT BRIEF" },
+                "research": { "content": "RESEARCH EVIDENCE" },
+                "prd_spec": { "content": "PRODUCT REQUIREMENTS" },
+                "design": { "content": "DESIGN DECISIONS" },
+                "plan_tasks": { "content": "IMPLEMENTATION TASKS" },
+                "code": { "content": "IMPLEMENTED FILES" },
+                "followup": { "content": "OWNER FOLLOWUP" },
+                "empty": { "content": "   " },
+                "gate_states": { "gate_a": "approved" },
+                "change_request_notes": { "content": "REPAIR FEEDBACK" }
+            });
+            for template in [
+                "Custom instructions only",
+                "{{idea}} {{brief}} {{research}} {{prd}} {{design}} {{task}} {{code}} {{feedback}}",
+            ] {
+                let prompt = engine.render_prompt(template, &context, "en");
+                for text in [
+                    "ORIGINAL PRODUCT IDEA",
+                    "PROJECT BRIEF",
+                    "RESEARCH EVIDENCE",
+                    "PRODUCT REQUIREMENTS",
+                    "DESIGN DECISIONS",
+                    "IMPLEMENTATION TASKS",
+                    "IMPLEMENTED FILES",
+                    "OWNER FOLLOWUP",
+                    "REPAIR FEEDBACK",
+                ] {
+                    assert_eq!(
+                        prompt.matches(text).count(),
+                        1,
+                        "missing or duplicated {text}: {prompt}"
+                    );
+                }
+                assert!(!prompt.contains("Run artifact: gate_states"));
+                assert!(!prompt.contains("Run artifact: empty"));
+                assert_eq!(prompt, engine.render_prompt(template, &context, "en"));
+            }
+        }
+
+        #[tokio::test]
+        async fn downstream_requests_keep_original_idea_and_upstream_artifacts() {
+            let store = temp_store().await;
+            let project = project_in(&store, "en").await;
+            let captured = Arc::new(std::sync::Mutex::new(None));
+            let mut router = ProviderRouter::new();
+            router.register_provider(Box::new(RecordingProvider {
+                captured: captured.clone(),
+            }));
+            for role in Role::all() {
+                router.set_role_routing(RoleRouting {
+                    role: *role,
+                    targets: vec![RoutingTarget {
+                        provider_id: "recording".into(),
+                        model_id: "recording-model".into(),
+                        weight: 100,
+                    }],
+                    fallback_enabled: false,
+                    budget_cents_per_run: None,
+                });
+            }
+            let engine = PipelineEngine::new(
+                store.clone(),
+                Arc::new(RwLock::new(router)),
+                setup_settings(),
+            );
+            let run = engine
+                .start_run(
+                    project.id,
+                    "POMODORO-IDEA: build a timer, not the repository product",
+                )
+                .await
+                .unwrap();
+            crate::test_util::mark_intake_done(&store, run.id).await;
+            engine.advance_stage(run.id).await.unwrap();
+            engine
+                .approve_gate(run.id, Stage::GateA, DeviceId::new())
+                .await
+                .unwrap();
+            engine.advance_stage(run.id).await.unwrap();
+            for (name, content, stage, role) in [
+                (
+                    "brief",
+                    "POMODORO-BRIEF: 25 minute work intervals",
+                    Stage::Idea,
+                    Role::Intake,
+                ),
+                (
+                    "research",
+                    "POMODORO-RESEARCH: browser timer feasibility",
+                    Stage::Research,
+                    Role::Researcher,
+                ),
+            ] {
+                engine
+                    .upsert_artifact(
+                        run.id,
+                        Artifact {
+                            name: name.into(),
+                            content: content.into(),
+                            version: 1,
+                            created_at: Utc::now(),
+                            updated_at: Utc::now(),
+                            stage,
+                            role: Some(role),
+                        },
+                    )
+                    .await
+                    .unwrap();
+            }
+            engine.advance_stage(run.id).await.unwrap();
+            let prd_prompt = captured.lock().unwrap().clone().unwrap();
+            for text in ["POMODORO-IDEA", "POMODORO-BRIEF", "POMODORO-RESEARCH"] {
+                assert!(
+                    prd_prompt.contains(text),
+                    "PRD request dropped {text}: {prd_prompt}"
+                );
+            }
+            engine
+                .upsert_artifact(
+                    run.id,
+                    Artifact {
+                        name: "prd_spec".into(),
+                        content: "POMODORO-PRD: timer requirements".into(),
+                        version: 1,
+                        created_at: Utc::now(),
+                        updated_at: Utc::now(),
+                        stage: Stage::PrdSpec,
+                        role: Some(Role::PM),
+                    },
+                )
+                .await
+                .unwrap();
+            engine.advance_stage(run.id).await.unwrap();
+            engine
+                .approve_gate(run.id, Stage::GateB, DeviceId::new())
+                .await
+                .unwrap();
+            for stage in [Stage::Design, Stage::PlanTasks] {
+                let advanced = engine.advance_stage(run.id).await.unwrap();
+                assert_eq!(advanced.current_stage, stage);
+                let prompt = captured.lock().unwrap().clone().unwrap();
+                for text in [
+                    "POMODORO-IDEA",
+                    "POMODORO-BRIEF",
+                    "POMODORO-RESEARCH",
+                    "POMODORO-PRD",
+                ] {
+                    assert!(prompt.contains(text), "{stage:?} request dropped {text}");
+                }
+            }
+            // Code validates structured output after dispatch; the request must still carry context.
+            let _ = engine.advance_stage(run.id).await;
+            let prompt = captured.lock().unwrap().clone().unwrap();
+            assert!(prompt.contains("stage: code"));
+            for text in ["POMODORO-IDEA", "POMODORO-PRD"] {
+                assert!(prompt.contains(text), "Code request dropped {text}");
+            }
+        }
+    }
+
+    /// ENGINE E1 slice: render prompts in the project's language with an English fallback.
     mod e1_language {
         use super::*;
         use crate::settings::StoredHarness;

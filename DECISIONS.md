@@ -1,3 +1,9 @@
+## D-RN-R12-1 — upstream artifacts are mandatory context, not template opt-in (2026-12-03)
+- Preserve harness instructions/overrides, but make nonempty run-artifact delivery independent of placeholders. Append only missing bodies in sorted artifact-name order, retaining placeholder rendering and existing feedback behavior. This fixes persisted/default/custom harnesses without migrating their rows or replacing user instructions.
+- Audit all provider stages and both coding backend paths: they consume the same rendered prompt. Include original idea plus all stored upstream outputs, not only the immediately previous artifact. Do not infer product requirements from repository contents when run artifacts supply them.
+- Scope only context assembly/request regressions/docs; no timeout/output-contract/key-store/input changes. Connection Test 8s note remains a separate nonblocking follow-up. Real pomodoro/code acceptance belongs exclusively to owner; offline request payload assertions are engineering evidence, not that acceptance.
+- Planner/implementer/reviewer/verifier roles are merged into lead per direct-only owner instruction; self-review is not independent. Local r-next/integration merges only, main untouched, no publish/push.
+
 ## D-RN-B2-X11-1 — separate project creation from run health (2026-12-03)
 - Owner-selected reproduction uses X11/Xvfb and persisted database rows, not Wayland focus. Earlier diagnosis conflated focus limitations with the failing environment; superseded by this protocol.
 - NewProjectDialog creates only a project. It must not inherit Home's run-provider health warning, whose acknowledgement is outside the modal. Remove that run-only gate at the call site; retain source validation inside the dialog and provider warning/acknowledgement for Home Start/interview. Do not weaken model health gates to enable project persistence.
