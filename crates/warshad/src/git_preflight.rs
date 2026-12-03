@@ -6,6 +6,7 @@
 //! failure is a typed, actionable error (`data.kind = "git_missing"`) and so a client
 //! can ask `projects.git_status` at first run, before the owner types anything.
 
+#[cfg(test)]
 use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::time::Duration;
@@ -149,10 +150,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_git_program_override_works() {
-        use crate::git_preflight::{with_git_program_async, probe_git};
-        let status = with_git_program_async("/no/such/git", || async {
-            probe_git().await
-        }).await;
+        use crate::git_preflight::{probe_git, with_git_program_async};
+        let status = with_git_program_async("/no/such/git", || async { probe_git().await }).await;
         assert!(!status.git_available);
         assert_eq!(status.git_version, None);
     }
