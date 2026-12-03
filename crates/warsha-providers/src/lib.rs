@@ -287,6 +287,8 @@ pub struct MockProvider {
     pub retryable_left: Arc<AtomicU32>,
     /// Hang indefinitely during chat calls to simulate hung providers.
     pub hang: bool,
+    /// Optional delay before responding (seconds). Used to test timeout behavior.
+    pub delay_secs: Option<u64>,
 }
 
 impl MockProvider {
@@ -328,7 +330,14 @@ impl MockProvider {
             calls: Arc::new(AtomicU32::new(0)),
             retryable_left: Arc::new(AtomicU32::new(0)),
             hang,
+            delay_secs: None,
         }
+    }
+
+    /// Add a response delay to test timeout behavior.
+    pub fn with_delay(mut self, secs: u64) -> Self {
+        self.delay_secs = Some(secs);
+        self
     }
 
     pub fn with_hang(mut self) -> Self {
@@ -395,6 +404,10 @@ impl ChatProvider for MockProvider {
         self.calls.fetch_add(1, Ordering::Relaxed);
         if self.hang {
             std::future::pending::<()>().await;
+        }
+        // Optional delay to test timeout behavior
+        if let Some(secs) = self.delay_secs {
+            tokio::time::sleep(Duration::from_secs(secs)).await;
         }
         // A finite run of retryable failures first, then normal behaviour.
         loop {
@@ -481,10 +494,17 @@ pub const DEFAULT_BASE_BACKOFF_MS: u64 = 250;
 pub const DEFAULT_MAX_BACKOFF_MS: u64 = 8_000;
 /// Default cap on paid provider calls a router keeps in flight at once.
 pub const DEFAULT_MAX_CONCURRENT_PAID_CALLS: usize = 4;
-/// Default timeout for a stage provider dispatch, in seconds (180s = 3 minutes).
-pub const DEFAULT_STAGE_TIMEOUT_SECS: u64 = 180;
+/// Default timeout for a stage provider dispatch, in seconds (300s = 5 minutes).
+/// Live 9Router Code/PlanTasks requests can legitimately stream beyond 180s.
+pub const DEFAULT_STAGE_TIMEOUT_SECS: u64 = 300;
 /// Default timeout for a stage provider dispatch.
 pub const DEFAULT_STAGE_TIMEOUT: Duration = Duration::from_secs(DEFAULT_STAGE_TIMEOUT_SECS);
+
+/// Default HTTP client timeout for provider calls, in seconds.
+/// Must be >= DEFAULT_STAGE_TIMEOUT_SECS to allow the stage timeout to be reached.
+pub const DEFAULT_HTTP_TIMEOUT_SECS: u64 = 360;
+/// Default HTTP client timeout for provider calls.
+pub const DEFAULT_HTTP_TIMEOUT: Duration = Duration::from_secs(DEFAULT_HTTP_TIMEOUT_SECS);
 
 /// Bounded retry/backoff policy for paid provider calls (H-07).
 ///
@@ -571,6 +591,18 @@ fn env_number<T: std::str::FromStr>(key: &str) -> Option<T> {
     std::env::var(key)
         .ok()
         .and_then(|value| value.trim().parse::<T>().ok())
+}
+
+fn timeout_from_value(value: Option<&str>, default: Duration) -> Duration {
+    value
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .map(Duration::from_secs)
+        .unwrap_or(default)
+}
+
+fn configured_timeout(key: &str, default: Duration) -> Duration {
+    timeout_from_value(std::env::var(key).ok().as_deref(), default)
 }
 
 /// SplitMix64 finalizer — a dependency-free, deterministic mixer used to derive
@@ -755,10 +787,9 @@ impl ProviderRouter {
     pub fn from_env() -> Self {
         let max_concurrent = env_number::<usize>("WARSHA_PROVIDER_MAX_CONCURRENT_CALLS")
             .unwrap_or(DEFAULT_MAX_CONCURRENT_PAID_CALLS);
-        let timeout_secs =
-            env_number::<u64>("WARSHA_STAGE_TIMEOUT_SECS").unwrap_or(DEFAULT_STAGE_TIMEOUT_SECS);
+        let timeout = configured_timeout("WARSHA_STAGE_TIMEOUT_SECS", DEFAULT_STAGE_TIMEOUT);
         let mut router = Self::with_capacity_and_policy(max_concurrent, RetryPolicy::from_env());
-        router.set_dispatch_timeout(Duration::from_secs(timeout_secs));
+        router.set_dispatch_timeout(timeout);
         router
     }
 
@@ -781,11 +812,10 @@ impl ProviderRouter {
                 permits: std::sync::RwLock::new(Arc::new(Semaphore::new(max_concurrent))),
                 in_flight: Arc::new(AtomicUsize::new(0)),
                 max_concurrent_calls: AtomicUsize::new(max_concurrent),
-                dispatch_timeout: std::sync::RwLock::new(
-                    env_number::<u64>("WARSHA_STAGE_TIMEOUT_SECS")
-                        .map(Duration::from_secs)
-                        .unwrap_or(DEFAULT_STAGE_TIMEOUT),
-                ),
+                dispatch_timeout: std::sync::RwLock::new(configured_timeout(
+                    "WARSHA_STAGE_TIMEOUT_SECS",
+                    DEFAULT_STAGE_TIMEOUT,
+                )),
             }),
             ledger: Arc::new(std::sync::Mutex::new(SpendLedger::default())),
             cooldowns: Arc::new(Mutex::new(HashMap::new())),
@@ -2127,5 +2157,107 @@ mod tests {
         // Reset cooldown
         router.reset_cooldown("openai");
         assert!(!router.is_in_cooldown("openai"));
+    }
+
+    #[tokio::test]
+    async fn test_mock_provider_delay_within_timeout() {
+        // Provider with 1s delay should succeed when stage timeout is 300s (default)
+        let mut router = ProviderRouter::new();
+        router.set_retry_policy(RetryPolicy::no_backoff());
+
+        let delayed = MockProvider::new("delayed").with_delay(1);
+        let delayed_calls = delayed.call_counter();
+        router.register_provider(Box::new(delayed));
+
+        router.set_role_routing(coder_routing(vec![target("delayed")], false));
+
+        let request = ChatRequest {
+            model: "mock-model".to_string(),
+            messages: vec![ChatMessage {
+                role: MessageRole::User,
+                content: "test".to_string(),
+            }],
+            temperature: None,
+            max_tokens: None,
+            stream: false,
+        };
+
+        let response = router
+            .chat_with_fallback(Role::Coder, "test-project", request)
+            .await;
+        assert!(response.is_ok());
+        assert_eq!(delayed_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn test_mock_provider_delay_exceeds_stage_timeout() {
+        // Provider with 10s delay when stage timeout is 2s should be timed out
+        let mut router = ProviderRouter::with_capacity_and_policy(1, RetryPolicy::no_backoff());
+        router.set_dispatch_timeout(Duration::from_secs(2));
+
+        let delayed = MockProvider::new("slow").with_delay(10);
+        let delayed_calls = delayed.call_counter();
+        router.register_provider(Box::new(delayed));
+
+        router.set_role_routing(coder_routing(vec![target("slow")], false));
+
+        let request = ChatRequest {
+            model: "mock-model".to_string(),
+            messages: vec![ChatMessage {
+                role: MessageRole::User,
+                content: "test".to_string(),
+            }],
+            temperature: None,
+            max_tokens: None,
+            stream: false,
+        };
+
+        // The pipeline owns the stage deadline; the router only stores its setting.
+        let result = tokio::time::timeout(
+            router.dispatch_timeout(),
+            router.chat_with_fallback(Role::Coder, "test-project", request),
+        )
+        .await;
+        assert!(result.is_err(), "the configured deadline must expire");
+        assert_eq!(delayed_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn timeout_configuration_requires_positive_seconds() {
+        for value in [None, Some("0"), Some("-1"), Some("bad"), Some("")] {
+            assert_eq!(
+                timeout_from_value(value, DEFAULT_HTTP_TIMEOUT),
+                DEFAULT_HTTP_TIMEOUT
+            );
+        }
+        assert_eq!(
+            timeout_from_value(Some(" 400 "), DEFAULT_HTTP_TIMEOUT),
+            Duration::from_secs(400)
+        );
+    }
+
+    #[test]
+    fn test_default_timeouts_are_consistent() {
+        // DEFAULT_STAGE_TIMEOUT_SECS (300) should be <= DEFAULT_HTTP_TIMEOUT_SECS (360)
+        const _: () = assert!(DEFAULT_STAGE_TIMEOUT_SECS <= DEFAULT_HTTP_TIMEOUT_SECS);
+        // HTTP timeout should be at least 60s more than stage timeout for safety margin
+        const _: () = assert!(DEFAULT_HTTP_TIMEOUT_SECS >= DEFAULT_STAGE_TIMEOUT_SECS + 60);
+    }
+
+    #[test]
+    fn test_stage_timeout_env_override() {
+        // Isolate process-wide configuration from parallel router tests.
+        if std::env::var_os("WARSHA_TIMEOUT_TEST_CHILD").is_some() {
+            let router = ProviderRouter::from_env();
+            assert_eq!(router.dispatch_timeout(), Duration::from_secs(400));
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::test_stage_timeout_env_override"])
+            .env("WARSHA_TIMEOUT_TEST_CHILD", "1")
+            .env("WARSHA_STAGE_TIMEOUT_SECS", "400")
+            .status()
+            .unwrap();
+        assert!(status.success());
     }
 }

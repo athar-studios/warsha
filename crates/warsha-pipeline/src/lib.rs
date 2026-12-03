@@ -2494,7 +2494,9 @@ impl<S: SettingsProvider> PipelineEngine<S> {
         let now = Utc::now();
         let timeout_chrono = match chrono::Duration::from_std(timeout) {
             Ok(d) => d,
-            Err(_) => chrono::Duration::seconds(180),
+            Err(_) => {
+                chrono::Duration::seconds(warsha_providers::DEFAULT_STAGE_TIMEOUT_SECS as i64)
+            }
         };
 
         let mut stale_session: Option<warsha_core::Session> = None;
@@ -4743,6 +4745,53 @@ mod tests {
             assert!(session.model.is_empty());
             assert_ne!(session.provider, "routed");
             assert_ne!(session.model, "default");
+        }
+
+        #[tokio::test]
+        async fn watchdog_default_allows_work_beyond_old_180_second_limit() {
+            let store = temp_store().await;
+            let router = ProviderRouter::new();
+            assert_eq!(
+                router.dispatch_timeout(),
+                std::time::Duration::from_secs(300)
+            );
+            let engine = PipelineEngine::new(
+                store.clone(),
+                Arc::new(RwLock::new(router)),
+                setup_settings(),
+            );
+            let project = Project {
+                id: ProjectId::new(),
+                ..Default::default()
+            };
+            store.create_project(&project).await.unwrap();
+            let mut run = Run {
+                id: RunId::new(),
+                project_id: project.id,
+                current_stage: Stage::Research,
+                gate_states: HashMap::new(),
+                artifacts: HashMap::new(),
+                created_at: Utc::now() - chrono::Duration::seconds(200),
+                updated_at: Utc::now() - chrono::Duration::seconds(200),
+                status: RunStatus::Running,
+                budget_cents: None,
+                spent_cents: 0,
+                confinement: None,
+                worktree_path: None,
+                worktree_branch: None,
+                run_mode: warsha_core::RunMode::Agent,
+            };
+            store.create_run(&run).await.unwrap();
+            assert_eq!(
+                engine.check_stale_run(run.id).await.unwrap().status,
+                RunStatus::Running
+            );
+            run.updated_at = Utc::now() - chrono::Duration::seconds(310);
+            store.update_run(&run).await.unwrap();
+            assert_eq!(
+                engine.check_stale_run(run.id).await.unwrap().status,
+                RunStatus::Failed
+            );
         }
 
         #[tokio::test]
