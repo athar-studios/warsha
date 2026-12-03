@@ -202,6 +202,56 @@ pub async fn remove_run_worktree(repo: &Path, worktree: &RunWorktree) -> Result<
 
 pub use warsha_core::is_warsha_internal_path;
 
+/// Deliver a released run by fast-forwarding the project checkout. Never overwrite
+/// local edits or merge divergent user history; the run checkout remains available.
+pub async fn deliver_run_worktree(repo: &Path, worktree: &Path) -> Result<()> {
+    let status = tokio::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["status", "--porcelain", "--untracked-files=all"])
+        .output()
+        .await?;
+    if !status.status.success() {
+        return Err(WorktreeError::Git(
+            String::from_utf8_lossy(&status.stderr).into_owned(),
+        ));
+    }
+    if String::from_utf8_lossy(&status.stdout)
+        .lines()
+        .any(|line| !is_warsha_internal_path(line.get(3..).unwrap_or("").trim_matches('"')))
+    {
+        return Err(WorktreeError::Git(format!(
+            "Release delivery blocked: project checkout has local changes. Keep them safe; delivered files remain at {}", worktree.display()
+        )));
+    }
+    let revision = tokio::process::Command::new("git")
+        .arg("-C")
+        .arg(worktree)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .await?;
+    if !revision.status.success() {
+        return Err(WorktreeError::Git(
+            String::from_utf8_lossy(&revision.stderr).into_owned(),
+        ));
+    }
+    let revision = String::from_utf8_lossy(&revision.stdout);
+    let merged = tokio::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["merge", "--ff-only", "--", revision.trim()])
+        .output()
+        .await?;
+    if !merged.status.success() {
+        return Err(WorktreeError::Git(format!(
+            "Release delivery blocked (no changes discarded): {}. Run files remain at {}",
+            String::from_utf8_lossy(&merged.stderr).trim(),
+            worktree.display()
+        )));
+    }
+    Ok(())
+}
+
 pub async fn commit_run_worktree(worktree_path: &Path, message: &str) -> Result<()> {
     let status_output = tokio::process::Command::new("git")
         .arg("-C")

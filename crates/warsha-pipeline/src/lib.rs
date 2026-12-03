@@ -1067,7 +1067,8 @@ impl<S: SettingsProvider> PipelineEngine<S> {
                         content: prompt,
                     }],
                     temperature: Some(0.7),
-                    max_tokens: Some(4000),
+                    // Code needs room for executable files as well as gateway reasoning.
+                    max_tokens: Some(if stage == Stage::Code { 16000 } else { 4000 }),
                     stream: false,
                 };
 
@@ -1157,7 +1158,7 @@ impl<S: SettingsProvider> PipelineEngine<S> {
                         self.store.append_event(&Event {
                             id: Ulid::new(), run_id: run.id, stage, role: Some(role),
                             kind: EventKind::AgentStep,
-                            payload: serde_json::json!({"type":"code_stage_rejected", "reason":reason, "raw_excerpt":raw_excerpt, "len":content.chars().count()}),
+                            payload: serde_json::json!({"type":"code_stage_rejected", "reason":reason, "raw_excerpt":raw_excerpt, "len":content.chars().count(), "provider":detailed.provider_id, "model":detailed.model_id, "finish_reason":response.choices.first().and_then(|c| c.finish_reason.as_deref()), "output_tokens":response.usage.output}),
                             cost_cents: None, tokens: None, created_at: Utc::now(), device_id: None,
                         }).await?;
                         let _ = self
@@ -1264,6 +1265,39 @@ impl<S: SettingsProvider> PipelineEngine<S> {
                 &format!("chore(run-{}): CLI code stage", run.id.0),
             )
             .await;
+        }
+
+        if stage == Stage::Release {
+            let state_guard = ctrl.state_lock.lock().await;
+            if *ctrl.cancel_tx.borrow() {
+                return Err(PipelineError::Other(
+                    "Run cancelled before release delivery".into(),
+                ));
+            }
+            if let Some(checkout) = run.worktree_path.as_deref() {
+                let project = self.store.get_project(run.project_id).await?;
+                if let Some(repo) = project.repo_path.as_deref() {
+                    if let Err(error) = worktree::deliver_run_worktree(
+                        std::path::Path::new(repo),
+                        std::path::Path::new(checkout),
+                    )
+                    .await
+                    {
+                        drop(state_guard);
+                        return Err(self
+                            .record_stage_failure(
+                                run,
+                                *version,
+                                ctrl,
+                                stage,
+                                role,
+                                None,
+                                PipelineError::Other(error.to_string()),
+                            )
+                            .await);
+                    }
+                }
+            }
         }
 
         // Re-check cancellation and commit under state_lock via CAS before writing any artifact.

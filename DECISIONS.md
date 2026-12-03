@@ -1,3 +1,8 @@
+## D-RN-R13-1 — preserve gateway text and deliver only by safe fast-forward (2026-12-03)
+- Accept OpenAI-compatible text content parts without treating reasoning as deliverable code. Raise Code-only output allowance to 16000; retain 300s timeout and output validation. Persist sanitized response metadata on rejection rather than invent a specific upstream failure cause or silently override the owner's selected model.
+- After owner Gate D, Release delivers committed run history to a clean project checkout using git merge --ff-only. Never discard dirty/divergent checkout edits. Failure keeps run files accessible and fails Release with worktree path. Synthetic fixture gates only in tests; owner's proof untouched.
+- All roles lead, explicitly non-independent; local integration only, main/push/publish prohibited.
+
 ## D-RN-R12-1 — upstream artifacts are mandatory context, not template opt-in (2026-12-03)
 - Preserve harness instructions/overrides, but make nonempty run-artifact delivery independent of placeholders. Append only missing bodies in sorted artifact-name order, retaining placeholder rendering and existing feedback behavior. This fixes persisted/default/custom harnesses without migrating their rows or replacing user instructions.
 - Audit all provider stages and both coding backend paths: they consume the same rendered prompt. Include original idea plus all stored upstream outputs, not only the immediately previous artifact. Do not infer product requirements from repository contents when run artifacts supply them.
