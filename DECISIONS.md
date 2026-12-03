@@ -1,6 +1,6 @@
 ## D-RN-R13-1 — preserve gateway text and deliver only by safe fast-forward (2026-12-03)
 - Accept OpenAI-compatible text content parts without treating reasoning as deliverable code. Raise Code-only output allowance to 16000; retain 300s timeout and output validation. Persist sanitized response metadata on rejection rather than invent a specific upstream failure cause or silently override the owner's selected model.
-- After owner Gate D, Release delivers committed run history to a clean project checkout using git merge --ff-only. Never discard dirty/divergent checkout edits. Failure keeps run files accessible and fails Release with worktree path. Synthetic fixture gates only in tests; owner's proof untouched.
+- At the Release stage after owner Gate C (before Gate D), Release delivers committed run history to a clean project checkout using git merge --ff-only. Never discard dirty/divergent checkout edits. Failure keeps run files accessible and fails Release with worktree path. Synthetic fixture gates only in tests; owner's proof untouched.
 - All roles lead, explicitly non-independent; local integration only, main/push/publish prohibited.
 
 ## D-RN-R12-1 — upstream artifacts are mandatory context, not template opt-in (2026-12-03)
