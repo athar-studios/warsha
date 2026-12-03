@@ -86,6 +86,7 @@ async fn serve(mut socket: tokio::net::TcpStream, bodies: Bodies) {
             .as_array()
             .map(|m| m.iter().filter(|x| x["role"] != "system").count())
             .unwrap_or(0);
+        let code = value["max_tokens"] == 16000;
         bodies.lock().expect("lock").push(value);
         if non_system == 0 {
             (
@@ -96,6 +97,11 @@ async fn serve(mut socket: tokio::net::TcpStream, bodies: Bodies) {
             (
                 "200 OK",
                 json!({"id": "msg_1", "model": MODEL, "content": [{"type": "text", "text": "ok"}], "stop_reason": "end_turn", "usage": {"input_tokens": 3, "output_tokens": 1}}),
+            )
+        } else if code {
+            (
+                "200 OK",
+                json!({"id":"code", "model":MODEL, "choices":[{"index":0,"message":{"role":"assistant","content":[{"type":"text","text":"```html index.html\n<!doctype html><html><body>25:00 Start Pause Reset</body></html>\n```"}]},"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":40}}),
             )
         } else {
             (
@@ -186,6 +192,113 @@ fn route_all(router: &mut ProviderRouter, provider_id: &str) {
             budget_cents_per_run: None,
         });
     }
+}
+
+#[tokio::test]
+async fn structured_cc_code_payload_writes_file_and_release_delivers_checkout() {
+    let (base, bodies) = start_mock().await;
+    let provider = OpenAIProvider::with_api_key(
+        "cc".into(),
+        ProviderKind::CustomOpenAICompatible,
+        Some(base),
+        "test-key".into(),
+    )
+    .await
+    .expect("provider");
+    let mut router = ProviderRouter::new();
+    router.register_provider(Box::new(provider));
+    route_all(&mut router, "cc");
+    let dir = fresh_tempdir();
+    let repo = dir.path().join("project");
+    std::fs::create_dir(&repo).expect("repo directory");
+    for args in [
+        vec!["init"],
+        vec!["config", "user.email", "test@example.invalid"],
+        vec!["config", "user.name", "Test"],
+        vec!["commit", "--allow-empty", "-m", "initial"],
+    ] {
+        assert!(std::process::Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(args)
+            .output()
+            .expect("git")
+            .status
+            .success());
+    }
+    let store = Arc::new(
+        Store::open_at(dir.path().join("pipeline.db"))
+            .await
+            .expect("store"),
+    );
+    let project = Project {
+        id: ProjectId::new(),
+        name: "timer".into(),
+        language: "en".into(),
+        repo_path: Some(repo.to_string_lossy().into_owned()),
+        created_at: Utc::now(),
+        updated_at: Utc::now(),
+        ..Default::default()
+    };
+    store.create_project(&project).await.expect("project");
+    let engine =
+        PipelineEngine::<SettingsStore>::new_test(store.clone(), Arc::new(RwLock::new(router)));
+    let mut run = engine
+        .start_run(
+            project.id,
+            "POMODORO ORIGINAL IDEA: single-file 25 minute timer",
+        )
+        .await
+        .expect("run");
+    let checkout = warsha_pipeline::worktree::create_run_worktree(
+        &repo,
+        &dir.path().join("runs"),
+        &run.id.0.to_string(),
+        "HEAD",
+    )
+    .await
+    .expect("checkout");
+    run.worktree_path = Some(checkout.path.to_string_lossy().into_owned());
+    store.update_run(&run).await.expect("save");
+    // Only synthetic test gates are approved here, never an owner's project.
+    for _ in 0..30 {
+        run = store.get_run(run.id).await.expect("run");
+        if run.current_stage == Stage::Release {
+            break;
+        }
+        if run.current_stage.is_gate() {
+            engine
+                .approve_gate(run.id, run.current_stage, warsha_core::DeviceId::new())
+                .await
+                .expect("fixture gate");
+        }
+        engine.advance_stage(run.id).await.expect("advance");
+    }
+    assert_eq!(run.current_stage, Stage::Release);
+    assert!(checkout.path.join("index.html").is_file());
+    assert_eq!(
+        std::fs::read(repo.join("index.html")).expect("delivered"),
+        std::fs::read(checkout.path.join("index.html")).expect("run file")
+    );
+    std::fs::write(repo.join("index.html"), "user edits").expect("user change");
+    let blocked = warsha_pipeline::worktree::deliver_run_worktree(&repo, &checkout.path)
+        .await
+        .expect_err("dirty checkout must block");
+    assert!(blocked.to_string().contains("local changes"));
+    assert_eq!(
+        std::fs::read_to_string(repo.join("index.html")).expect("preserved"),
+        "user edits"
+    );
+    let seen = bodies.lock().expect("lock");
+    let code = seen
+        .iter()
+        .find(|body| body["max_tokens"] == 16000)
+        .expect("coder request");
+    assert_eq!(code["model"], MODEL);
+    assert!(code["messages"][0]["content"]
+        .as_str()
+        .expect("payload")
+        .contains("POMODORO ORIGINAL IDEA"));
 }
 
 fn assert_no_empty_message_requests(bodies: &Bodies) {

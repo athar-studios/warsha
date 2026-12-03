@@ -324,7 +324,7 @@ impl ChatProvider for OpenAIProvider {
                         .as_str()
                         .map(parse_role)
                         .unwrap_or(MessageRole::Assistant),
-                    content: c["message"]["content"].as_str().unwrap_or("").to_string(),
+                    content: response_text(&c["message"]["content"]),
                 },
                 finish_reason: c["finish_reason"].as_str().map(|s| s.to_string()),
             })
@@ -485,6 +485,24 @@ fn parse_openai_stream_chunk(chunk: &[u8]) -> Result<ChatStreamChunk> {
 }
 
 /// Parse role from string
+// OpenAI-compatible gateways may return structured text parts instead of a string.
+// Do not mistake those successful responses for empty model output or expose reasoning.
+fn response_text(content: &serde_json::Value) -> String {
+    if let Some(text) = content.as_str() {
+        return text.to_owned();
+    }
+    content
+        .as_array()
+        .map(|parts| {
+            parts
+                .iter()
+                .filter(|part| matches!(part["type"].as_str(), Some("text" | "output_text")))
+                .filter_map(|part| part["text"].as_str())
+                .collect::<String>()
+        })
+        .unwrap_or_default()
+}
+
 fn parse_role(s: &str) -> MessageRole {
     match s.to_lowercase().as_str() {
         "system" => MessageRole::System,
@@ -688,6 +706,20 @@ pub async fn delete_key_with_fallback(
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compatible_response_parts_preserve_text_not_reasoning() {
+        assert_eq!(response_text(&json!("code")), "code");
+        assert_eq!(
+            response_text(&json!([
+                {"type":"thinking","text":"private reasoning"},
+                {"type":"text","text":"```html\n"},
+                {"type":"output_text","text":"<html></html>\n```"}
+            ])),
+            "```html\n<html></html>\n```"
+        );
+        assert_eq!(response_text(&serde_json::Value::Null), "");
+    }
 
     fn config_with_key() -> EnvLlmConfig {
         EnvLlmConfig {
