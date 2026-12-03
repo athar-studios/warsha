@@ -1283,7 +1283,6 @@ export default function HomePage(): React.ReactElement {
     providerHealth.length > 0 &&
     unhealthyProviders.length > 0 &&
     !providerWarningAcked;
-  const startBlocked = showProviderWarning || githubCreateBlocked;
   const startBlockedReason = showProviderWarning
     ? t('home.provider_warning.start_blocked')
     : undefined;
@@ -1424,8 +1423,6 @@ export default function HomePage(): React.ReactElement {
 
         <NewProjectDialog
           open={newProjectDialogOpen}
-          startBlocked={startBlocked}
-          startBlockedReason={startBlockedReason}
           onClose={() => {
             setNewProjectDialogOpen(false);
             projectsResult.reload();

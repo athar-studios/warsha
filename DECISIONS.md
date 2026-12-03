@@ -1,3 +1,9 @@
+## D-RN-B2-X11-1 — separate project creation from run health (2026-12-03)
+- Owner-selected reproduction uses X11/Xvfb and persisted database rows, not Wayland focus. Earlier diagnosis conflated focus limitations with the failing environment; superseded by this protocol.
+- NewProjectDialog creates only a project. It must not inherit Home's run-provider health warning, whose acknowledgement is outside the modal. Remove that run-only gate at the call site; retain source validation inside the dialog and provider warning/acknowledgement for Home Start/interview. Do not weaken model health gates to enable project persistence.
+- Native acceptance uses isolated credentials-free profile and loopback mock, real xdotool input and exact read-only SQLite deltas: one dialog project plus one Home project/run. Never seed project/run rows, use RPC to substitute acceptance clicks or touch main-agent proof. Root cause established here is a UI gate, not a claim of low-level X11 event loss.
+- All engineering roles held directly by lead as owner instructed; self-review explicitly not independent. Local integration only, then stop for main-agent real-project proof; no main merge/publish/push.
+
 ## D-RN-FRESH-START-1 — direct-only timeout repair and branch truth (2026-12-03)
 - Owner supersedes retired Delegate-mode process: lead implements, self-reviews, verifies and integrates locally; these roles are merged, never independent acceptance. No delegation, pushes, main changes or proof-project actions.
 - Stage timeout remains enforced by pipeline, not by ProviderRouter. Raise default to 300 seconds, HTTP request default to 360 seconds, share watchdog overflow fallback with the stage constant. Reject nonpositive/malformed environment timeout settings by retaining defaults. Keep explicit positive overrides; isolate environment tests in a subprocess.
