@@ -1,3 +1,9 @@
+## D-RN-FRESH-START-1 — direct-only timeout repair and branch truth (2026-12-03)
+- Owner supersedes retired Delegate-mode process: lead implements, self-reviews, verifies and integrates locally; these roles are merged, never independent acceptance. No delegation, pushes, main changes or proof-project actions.
+- Stage timeout remains enforced by pipeline, not by ProviderRouter. Raise default to 300 seconds, HTTP request default to 360 seconds, share watchdog overflow fallback with the stage constant. Reject nonpositive/malformed environment timeout settings by retaining defaults. Keep explicit positive overrides; isolate environment tests in a subprocess.
+- H2 is a paused merge in the shared root `repair/dev-csp-f474776`, not integration. Do not stage/commit/abort user-owned root changes or introduce the shared v0.3.0 decoder failures into integration. Integration already transfers runtime sandbox environment. Reproduce on the current branch before repairing historical failures.
+- Linux dead whole-window input is still unproven. Passing X11 and synthetic event tests are not a Wayland fix; do not alter capture/input handling speculatively. Product completion waits for real proof owned by the main agent and unresolved native input evidence.
+
 ## D-RN-E2E-SECRET-1 — fail closed on unreadable keys; render persisted provider status (2026-12-02)
 
 - Keep the existing version-1 encrypted format, service name and account names. Reads never generate a missing wrapping key. Decrypt/parse/blank-entry failures return `ProviderError::StoredKeyUnreadable`, carrying no secret material; fallback must preserve this error. The connection probe refuses blank keys before HTTP I/O.

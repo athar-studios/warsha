@@ -7,6 +7,7 @@ use reqwest::{
     Client,
 };
 use serde_json::json;
+#[cfg(test)]
 use std::time::Duration;
 use warsha_core::{CredentialsRef, ProviderKind, ProviderQuota};
 
@@ -40,9 +41,10 @@ impl OpenAIProvider {
         );
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
+        let http_timeout = configured_timeout("WARSHA_HTTP_TIMEOUT_SECS", DEFAULT_HTTP_TIMEOUT);
         let client = Client::builder()
             .default_headers(headers)
-            .timeout(Duration::from_secs(120))
+            .timeout(http_timeout)
             .build()
             .map_err(|e| ProviderError::Other(e.to_string()))?;
 
@@ -84,9 +86,10 @@ impl OpenAIProvider {
         );
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
+        let http_timeout = configured_timeout("WARSHA_HTTP_TIMEOUT_SECS", DEFAULT_HTTP_TIMEOUT);
         let client = Client::builder()
             .default_headers(headers)
-            .timeout(Duration::from_secs(120))
+            .timeout(http_timeout)
             .build()
             .map_err(|e| ProviderError::Other(e.to_string()))?;
 
@@ -133,9 +136,10 @@ impl OpenAIProvider {
         );
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
+        let http_timeout = configured_timeout("WARSHA_HTTP_TIMEOUT_SECS", DEFAULT_HTTP_TIMEOUT);
         let client = Client::builder()
             .default_headers(headers)
-            .timeout(Duration::from_secs(120))
+            .timeout(http_timeout)
             .build()
             .map_err(|e| ProviderError::Other(e.to_string()))?;
 
