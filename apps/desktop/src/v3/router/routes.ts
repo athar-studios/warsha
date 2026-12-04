@@ -31,7 +31,11 @@ export interface RouteDefinition {
   regex: RegExp;
 }
 
-export function compileRoute(path: string, area: RouteArea, component: React.ComponentType): RouteDefinition {
+export function compileRoute(
+  path: string,
+  area: RouteArea,
+  component: React.ComponentType
+): RouteDefinition {
   const paramNames: string[] = [];
   const regexPattern = path
     .replace(/:([a-zA-Z0-9_]+)/g, (_, paramName: string) => {
@@ -54,6 +58,9 @@ export const ROUTES: readonly RouteDefinition[] = [
   compileRoute('/', 'home', HomePage),
   compileRoute('/projects', 'projects', ProjectsPage),
   compileRoute('/p/:projectId', 'project', ProjectPage),
+  // A run link without a tab (older cards, pasted URLs) opens the run's Overview; BenchPage defaults
+  // `params.tab` to 'overview', so both shapes render the same screen instead of 'Page not found'.
+  compileRoute('/p/:projectId/r/:runId', 'bench', BenchPage),
   compileRoute('/p/:projectId/r/:runId/:tab', 'bench', BenchPage),
   compileRoute('/p/:projectId/code', 'code', CodePage),
   compileRoute('/developers', 'developers', DevelopersPage),

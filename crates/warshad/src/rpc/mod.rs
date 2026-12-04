@@ -605,15 +605,12 @@ impl WarshaRpc {
         ok: bool,
         tested_at: u64,
         error: Option<&str>,
-    ) {
-        if let Err(err) = self
-            .state
+    ) -> RpcResult<()> {
+        self.state
             .settings
             .record_provider_test_result(name, ok, tested_at, error)
             .await
-        {
-            warn!("failed to persist providers.test outcome for {name}: {err}");
-        }
+            .map_err(|_| provider_refusal("connection test result could not be saved"))
     }
 
     pub(crate) async fn resolve_test_model(

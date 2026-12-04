@@ -1,4 +1,8 @@
 export default {
+  'gate.artifacts': 'Artifacts for approval',
+  'gate.artifacts_expand': 'Expand full artifact',
+  'gate.artifacts_unavailable': 'No artifact is available for this decision yet.',
+
   'common.app_name': 'Warsha',
   'common.loading': 'Loading',
   'common.error': 'An unexpected error occurred',

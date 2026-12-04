@@ -42,6 +42,18 @@ impl WarshaApiServer for WarshaRpc {
         self.project_github_status_impl(ext).await
     }
 
+    async fn roles_preflight(
+        &self,
+        ext: &RpcExtensions,
+        roles: Option<Vec<String>>,
+    ) -> RpcResult<crate::PreflightReport> {
+        self.roles_preflight_impl(ext, roles).await
+    }
+
+    async fn project_git_status(&self, ext: &RpcExtensions) -> RpcResult<crate::GitStatus> {
+        self.project_git_status_impl(ext).await
+    }
+
     async fn prepare_project_folder(
         &self,
         ext: &RpcExtensions,

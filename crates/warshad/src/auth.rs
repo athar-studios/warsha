@@ -290,6 +290,16 @@ pub const METHOD_POLICIES: &[MethodPolicy] = &[
         tier: Standard,
     },
     M {
+        method: "roles.preflight",
+        policy: Session,
+        tier: Standard,
+    },
+    M {
+        method: "projects.git_status",
+        policy: Session,
+        tier: Standard,
+    },
+    M {
         method: "projects.github_status",
         policy: Session,
         tier: Standard,

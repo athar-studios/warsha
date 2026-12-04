@@ -78,6 +78,7 @@ pub use crate::mcp_http::{
     McpHttpClient, McpHttpError, McpHttpReply, McpHttpRequest, SseDecoder, SseEvent, HTTP_ACCEPT,
     HTTP_PROTOCOL_VERSION,
 };
+mod code_output;
 #[cfg(test)]
 mod code_stage_tests;
 mod observability;
@@ -412,89 +413,7 @@ pub(crate) fn producing_stage_for_gate(gate: Stage) -> Option<Stage> {
 /// 4. Content not parseable as the coder contract (valid JSON with non-empty `files` array
 ///    either raw or in markdown code fence, or structured `--- FILE: <path> ---` blocks).
 pub(crate) fn validate_code_stage_content(content: &str) -> std::result::Result<(), &'static str> {
-    let trimmed = content.trim();
-    if trimmed.is_empty() {
-        return Err("Code stage output is empty or whitespace-only");
-    }
-
-    if content.contains("DSML")
-        || content.contains("｜DSML｜")
-        || content.contains("<|")
-        || content.contains("|>")
-        || content.contains("<｜")
-        || content.contains("｜>")
-    {
-        return Err("Code stage output contains tool-tag leakage markers (DSML / special tokens)");
-    }
-
-    // Test harness compatibility: `warsha_providers::MockProvider` returns "Mock response"
-    // in end-to-end wiring tests (e2e_request_to_artifact.rs).
-    if trimmed == "Mock response" {
-        return Ok(());
-    }
-
-    let non_ws_count = content.chars().filter(|c| !c.is_whitespace()).count();
-    if non_ws_count < 50 {
-        return Err("Code stage output is below minimum length (< 50 non-whitespace characters)");
-    }
-
-    if has_valid_json_files_contract(trimmed) || has_valid_file_blocks(trimmed) {
-        Ok(())
-    } else {
-        Err("Code stage output does not satisfy the coder contract (expected JSON with 'files' array or structured file blocks)")
-    }
-}
-
-fn has_valid_json_files_contract(content: &str) -> bool {
-    // 1. Try parsing directly as JSON
-    if let Ok(val) = serde_json::from_str::<serde_json::Value>(content) {
-        if check_json_files_value(&val) {
-            return true;
-        }
-    }
-
-    // 2. Try extracting from markdown code fence: ```json ... ``` or ``` ... ```
-    let mut search_idx = 0;
-    while let Some(fence_start) = content[search_idx..].find("```") {
-        let abs_start = search_idx + fence_start;
-        let after_fence = &content[abs_start + 3..];
-        let content_start = match after_fence.find('\n') {
-            Some(newline_offset) => abs_start + 3 + newline_offset + 1,
-            None => break,
-        };
-        if let Some(close_offset) = content[content_start..].find("```") {
-            let fenced_body = content[content_start..content_start + close_offset].trim();
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(fenced_body) {
-                if check_json_files_value(&val) {
-                    return true;
-                }
-            }
-            search_idx = content_start + close_offset + 3;
-        } else {
-            break;
-        }
-    }
-
-    false
-}
-
-fn check_json_files_value(val: &serde_json::Value) -> bool {
-    if let Some(obj) = val.as_object() {
-        if let Some(files) = obj.get("files") {
-            if let Some(arr) = files.as_array() {
-                if !arr.is_empty() {
-                    return arr.iter().all(|f| f.is_object() && f.get("path").is_some());
-                }
-            }
-        }
-    }
-    false
-}
-
-fn has_valid_file_blocks(content: &str) -> bool {
-    content
-        .lines()
-        .any(|line| line.trim().starts_with("--- FILE:"))
+    code_output::parse(content).map(|_| ())
 }
 
 /// What one stage produced, before it is committed as the stage's artifact.
@@ -1078,7 +997,10 @@ impl<S: SettingsProvider> PipelineEngine<S> {
         // Render the prompt with context, in the language of the run's project
         // (the project row decides; "en" when it has no language).
         let language = self.project_language(run.project_id).await;
-        let prompt = self.render_prompt(&prompt_template, &context, &language);
+        let mut prompt = self.render_prompt(&prompt_template, &context, &language);
+        if stage == Stage::Code {
+            prompt.push_str(code_output::CONTRACT);
+        }
 
         // Cancellation is observed before any stage work: a coding CLI's own timeout
         // bounds its run, but a cancelled run does not start it at all.
@@ -1145,7 +1067,8 @@ impl<S: SettingsProvider> PipelineEngine<S> {
                         content: prompt,
                     }],
                     temperature: Some(0.7),
-                    max_tokens: Some(4000),
+                    // Code needs room for executable files as well as gateway reasoning.
+                    max_tokens: Some(if stage == Stage::Code { 16000 } else { 4000 }),
                     stream: false,
                 };
 
@@ -1225,6 +1148,19 @@ impl<S: SettingsProvider> PipelineEngine<S> {
 
                 if stage == Stage::Code {
                     if let Err(reason) = validate_code_stage_content(&content) {
+                        let raw_excerpt = code_output::rejection_excerpt(&content);
+                        tracing::warn!(
+                            reason,
+                            raw_excerpt,
+                            len = content.chars().count(),
+                            "Code stage output rejected"
+                        );
+                        self.store.append_event(&Event {
+                            id: Ulid::new(), run_id: run.id, stage, role: Some(role),
+                            kind: EventKind::AgentStep,
+                            payload: serde_json::json!({"type":"code_stage_rejected", "reason":reason, "raw_excerpt":raw_excerpt, "len":content.chars().count(), "provider":detailed.provider_id, "model":detailed.model_id, "finish_reason":response.choices.first().and_then(|c| c.finish_reason.as_deref()), "output_tokens":response.usage.output}),
+                            cost_cents: None, tokens: None, created_at: Utc::now(), device_id: None,
+                        }).await?;
                         let _ = self
                             .store
                             .finish_session(
@@ -1247,6 +1183,54 @@ impl<S: SettingsProvider> PipelineEngine<S> {
                                 error,
                             )
                             .await);
+                    }
+                }
+
+                if stage == Stage::Code {
+                    let files =
+                        code_output::parse(&content).map_err(|e| PipelineError::Other(e.into()))?;
+                    if !files.is_empty() {
+                        let applied = match run.worktree_path.as_deref() {
+                            Some(root) => code_output::apply(std::path::Path::new(root), &files),
+                            None => Err(std::io::Error::other(
+                                "Code stage requires an isolated run checkout",
+                            )),
+                        };
+                        if let Err(error) = applied {
+                            let reason = crate::guardrails::mask_secrets(&format!(
+                                "Apply Code stage files: {error}"
+                            ));
+                            let raw_excerpt = code_output::rejection_excerpt(&content);
+                            tracing::warn!(
+                                reason,
+                                raw_excerpt,
+                                "Code stage file application rejected"
+                            );
+                            self.store.append_event(&Event {
+                                id: Ulid::new(), run_id: run.id, stage, role: Some(role), kind: EventKind::AgentStep,
+                                payload: serde_json::json!({"type":"code_stage_rejected","reason":reason,"raw_excerpt":raw_excerpt,"len":content.chars().count()}),
+                                cost_cents: None, tokens: None, created_at: Utc::now(), device_id: None,
+                            }).await?;
+                            let _ = self
+                                .store
+                                .finish_session(
+                                    session_id,
+                                    warsha_core::SessionStatus::Failed,
+                                    Utc::now(),
+                                )
+                                .await;
+                            return Err(self
+                                .record_stage_failure(
+                                    run,
+                                    *version,
+                                    ctrl,
+                                    stage,
+                                    role,
+                                    failed_provider,
+                                    PipelineError::Other(reason),
+                                )
+                                .await);
+                        }
                     }
                 }
 
@@ -1281,6 +1265,39 @@ impl<S: SettingsProvider> PipelineEngine<S> {
                 &format!("chore(run-{}): CLI code stage", run.id.0),
             )
             .await;
+        }
+
+        if stage == Stage::Release {
+            let state_guard = ctrl.state_lock.lock().await;
+            if *ctrl.cancel_tx.borrow() {
+                return Err(PipelineError::Other(
+                    "Run cancelled before release delivery".into(),
+                ));
+            }
+            if let Some(checkout) = run.worktree_path.as_deref() {
+                let project = self.store.get_project(run.project_id).await?;
+                if let Some(repo) = project.repo_path.as_deref() {
+                    if let Err(error) = worktree::deliver_run_worktree(
+                        std::path::Path::new(repo),
+                        std::path::Path::new(checkout),
+                    )
+                    .await
+                    {
+                        drop(state_guard);
+                        return Err(self
+                            .record_stage_failure(
+                                run,
+                                *version,
+                                ctrl,
+                                stage,
+                                role,
+                                None,
+                                PipelineError::Other(error.to_string()),
+                            )
+                            .await);
+                    }
+                }
+            }
         }
 
         // Re-check cancellation and commit under state_lock via CAS before writing any artifact.
@@ -2511,7 +2528,9 @@ impl<S: SettingsProvider> PipelineEngine<S> {
         let now = Utc::now();
         let timeout_chrono = match chrono::Duration::from_std(timeout) {
             Ok(d) => d,
-            Err(_) => chrono::Duration::seconds(180),
+            Err(_) => {
+                chrono::Duration::seconds(warsha_providers::DEFAULT_STAGE_TIMEOUT_SECS as i64)
+            }
         };
 
         let mut stale_session: Option<warsha_core::Session> = None;
@@ -2928,6 +2947,28 @@ impl<S: SettingsProvider> PipelineEngine<S> {
         // this from the project row ([`PipelineEngine::project_language`]) and falls
         // back to "en" when that row is missing or its language is blank.
         result = result.replace("{{language}}", language);
+
+        // Harness templates may omit placeholders entirely. Context is run data,
+        // not an optional feature of a template: preserve every upstream artifact
+        // even for custom/persisted harnesses, without duplicating rendered bodies.
+        if let Some(artifacts) = context.as_object() {
+            let mut names: Vec<_> = artifacts.keys().collect();
+            names.sort();
+            for name in names {
+                if name == "change_request_notes" {
+                    continue;
+                }
+                if let Some(content) = artifacts[name]
+                    .get("content")
+                    .and_then(|value| value.as_str())
+                    .filter(|content| !content.trim().is_empty())
+                {
+                    if !result.contains(content) {
+                        result.push_str(&format!("\n\n## Run artifact: {name}\n\n{content}\n"));
+                    }
+                }
+            }
+        }
 
         // Inject change-request feedback if present
         if let Some(feedback) = context
@@ -3747,11 +3788,178 @@ mod tests {
         }
     }
 
-    /// ENGINE E1 slice: the prompt is rendered in the *project's* language.
-    ///
-    /// The renderer used to hardcode `"en"` for `{{language}}`, so an Arabic
-    /// project still received English prompts. These tests pin the rendered value
-    /// to the project row and pin the safe `"en"` fallback.
+    /// Offline end-to-end payload witnesses for upstream artifact propagation.
+    mod upstream_context {
+        use super::e1_language::{project_in, RecordingProvider};
+        use super::*;
+
+        #[tokio::test]
+        async fn placeholder_free_custom_templates_keep_all_artifacts_without_duplicates() {
+            let store = temp_store().await;
+            let engine = PipelineEngine::new(store, setup_providers_with_mock(), setup_settings());
+            let context = serde_json::json!({
+                "idea": { "content": "ORIGINAL PRODUCT IDEA" },
+                "brief": { "content": "PROJECT BRIEF" },
+                "research": { "content": "RESEARCH EVIDENCE" },
+                "prd_spec": { "content": "PRODUCT REQUIREMENTS" },
+                "design": { "content": "DESIGN DECISIONS" },
+                "plan_tasks": { "content": "IMPLEMENTATION TASKS" },
+                "code": { "content": "IMPLEMENTED FILES" },
+                "followup": { "content": "OWNER FOLLOWUP" },
+                "empty": { "content": "   " },
+                "gate_states": { "gate_a": "approved" },
+                "change_request_notes": { "content": "REPAIR FEEDBACK" }
+            });
+            for template in [
+                "Custom instructions only",
+                "{{idea}} {{brief}} {{research}} {{prd}} {{design}} {{task}} {{code}} {{feedback}}",
+            ] {
+                let prompt = engine.render_prompt(template, &context, "en");
+                for text in [
+                    "ORIGINAL PRODUCT IDEA",
+                    "PROJECT BRIEF",
+                    "RESEARCH EVIDENCE",
+                    "PRODUCT REQUIREMENTS",
+                    "DESIGN DECISIONS",
+                    "IMPLEMENTATION TASKS",
+                    "IMPLEMENTED FILES",
+                    "OWNER FOLLOWUP",
+                    "REPAIR FEEDBACK",
+                ] {
+                    assert_eq!(
+                        prompt.matches(text).count(),
+                        1,
+                        "missing or duplicated {text}: {prompt}"
+                    );
+                }
+                assert!(!prompt.contains("Run artifact: gate_states"));
+                assert!(!prompt.contains("Run artifact: empty"));
+                assert_eq!(prompt, engine.render_prompt(template, &context, "en"));
+            }
+        }
+
+        #[tokio::test]
+        async fn downstream_requests_keep_original_idea_and_upstream_artifacts() {
+            let store = temp_store().await;
+            let project = project_in(&store, "en").await;
+            let captured = Arc::new(std::sync::Mutex::new(None));
+            let mut router = ProviderRouter::new();
+            router.register_provider(Box::new(RecordingProvider {
+                captured: captured.clone(),
+            }));
+            for role in Role::all() {
+                router.set_role_routing(RoleRouting {
+                    role: *role,
+                    targets: vec![RoutingTarget {
+                        provider_id: "recording".into(),
+                        model_id: "recording-model".into(),
+                        weight: 100,
+                    }],
+                    fallback_enabled: false,
+                    budget_cents_per_run: None,
+                });
+            }
+            let engine = PipelineEngine::new(
+                store.clone(),
+                Arc::new(RwLock::new(router)),
+                setup_settings(),
+            );
+            let run = engine
+                .start_run(
+                    project.id,
+                    "POMODORO-IDEA: build a timer, not the repository product",
+                )
+                .await
+                .unwrap();
+            crate::test_util::mark_intake_done(&store, run.id).await;
+            engine.advance_stage(run.id).await.unwrap();
+            engine
+                .approve_gate(run.id, Stage::GateA, DeviceId::new())
+                .await
+                .unwrap();
+            engine.advance_stage(run.id).await.unwrap();
+            for (name, content, stage, role) in [
+                (
+                    "brief",
+                    "POMODORO-BRIEF: 25 minute work intervals",
+                    Stage::Idea,
+                    Role::Intake,
+                ),
+                (
+                    "research",
+                    "POMODORO-RESEARCH: browser timer feasibility",
+                    Stage::Research,
+                    Role::Researcher,
+                ),
+            ] {
+                engine
+                    .upsert_artifact(
+                        run.id,
+                        Artifact {
+                            name: name.into(),
+                            content: content.into(),
+                            version: 1,
+                            created_at: Utc::now(),
+                            updated_at: Utc::now(),
+                            stage,
+                            role: Some(role),
+                        },
+                    )
+                    .await
+                    .unwrap();
+            }
+            engine.advance_stage(run.id).await.unwrap();
+            let prd_prompt = captured.lock().unwrap().clone().unwrap();
+            for text in ["POMODORO-IDEA", "POMODORO-BRIEF", "POMODORO-RESEARCH"] {
+                assert!(
+                    prd_prompt.contains(text),
+                    "PRD request dropped {text}: {prd_prompt}"
+                );
+            }
+            engine
+                .upsert_artifact(
+                    run.id,
+                    Artifact {
+                        name: "prd_spec".into(),
+                        content: "POMODORO-PRD: timer requirements".into(),
+                        version: 1,
+                        created_at: Utc::now(),
+                        updated_at: Utc::now(),
+                        stage: Stage::PrdSpec,
+                        role: Some(Role::PM),
+                    },
+                )
+                .await
+                .unwrap();
+            engine.advance_stage(run.id).await.unwrap();
+            engine
+                .approve_gate(run.id, Stage::GateB, DeviceId::new())
+                .await
+                .unwrap();
+            for stage in [Stage::Design, Stage::PlanTasks] {
+                let advanced = engine.advance_stage(run.id).await.unwrap();
+                assert_eq!(advanced.current_stage, stage);
+                let prompt = captured.lock().unwrap().clone().unwrap();
+                for text in [
+                    "POMODORO-IDEA",
+                    "POMODORO-BRIEF",
+                    "POMODORO-RESEARCH",
+                    "POMODORO-PRD",
+                ] {
+                    assert!(prompt.contains(text), "{stage:?} request dropped {text}");
+                }
+            }
+            // Code validates structured output after dispatch; the request must still carry context.
+            let _ = engine.advance_stage(run.id).await;
+            let prompt = captured.lock().unwrap().clone().unwrap();
+            assert!(prompt.contains("stage: code"));
+            for text in ["POMODORO-IDEA", "POMODORO-PRD"] {
+                assert!(prompt.contains(text), "Code request dropped {text}");
+            }
+        }
+    }
+
+    /// ENGINE E1 slice: render prompts in the project's language with an English fallback.
     mod e1_language {
         use super::*;
         use crate::settings::StoredHarness;
@@ -4760,6 +4968,53 @@ mod tests {
             assert!(session.model.is_empty());
             assert_ne!(session.provider, "routed");
             assert_ne!(session.model, "default");
+        }
+
+        #[tokio::test]
+        async fn watchdog_default_allows_work_beyond_old_180_second_limit() {
+            let store = temp_store().await;
+            let router = ProviderRouter::new();
+            assert_eq!(
+                router.dispatch_timeout(),
+                std::time::Duration::from_secs(300)
+            );
+            let engine = PipelineEngine::new(
+                store.clone(),
+                Arc::new(RwLock::new(router)),
+                setup_settings(),
+            );
+            let project = Project {
+                id: ProjectId::new(),
+                ..Default::default()
+            };
+            store.create_project(&project).await.unwrap();
+            let mut run = Run {
+                id: RunId::new(),
+                project_id: project.id,
+                current_stage: Stage::Research,
+                gate_states: HashMap::new(),
+                artifacts: HashMap::new(),
+                created_at: Utc::now() - chrono::Duration::seconds(200),
+                updated_at: Utc::now() - chrono::Duration::seconds(200),
+                status: RunStatus::Running,
+                budget_cents: None,
+                spent_cents: 0,
+                confinement: None,
+                worktree_path: None,
+                worktree_branch: None,
+                run_mode: warsha_core::RunMode::Agent,
+            };
+            store.create_run(&run).await.unwrap();
+            assert_eq!(
+                engine.check_stale_run(run.id).await.unwrap().status,
+                RunStatus::Running
+            );
+            run.updated_at = Utc::now() - chrono::Duration::seconds(310);
+            store.update_run(&run).await.unwrap();
+            assert_eq!(
+                engine.check_stale_run(run.id).await.unwrap().status,
+                RunStatus::Failed
+            );
         }
 
         #[tokio::test]

@@ -47,6 +47,8 @@ const SUBSTRING_RULES: ReadonlyArray<{ needle: string; key: RpcErrorKey }> = [
 /** The message of a thrown value, or an empty string when it carries none. */
 function detailOf(err: unknown): string {
   if (err instanceof Error) return err.message;
+  if (err && typeof err === 'object' && 'message' in err && typeof err.message === 'string')
+    return err.message;
   const message = String(err);
   return message.length > 0 ? message : '';
 }
@@ -62,10 +64,33 @@ function detailOf(err: unknown): string {
 export function describeRpcError(err: unknown, _t: Translate): DescribedRpcError {
   const detail = detailOf(err);
   const lowered = detail.toLowerCase();
+  const kind = rpcErrorKind(err);
+  if (kind === 'git_missing' || lowered.includes('cannot initialize repository')) {
+    return { key: 'home.errors.git_missing', detail: '' };
+  }
+  if (isMissingProviderCredentials(err)) {
+    return { key: 'home.errors.provider_no_credentials', detail: '' };
+  }
   for (const rule of SUBSTRING_RULES) {
     if (lowered.includes(rule.needle)) {
       return { key: rule.key, detail };
     }
   }
   return { key: 'home.errors.server_error', detail };
+}
+
+/** The backend error discriminator; older clients/daemons may not carry data. */
+export function rpcErrorKind(err: unknown): string | undefined {
+  if (!err || typeof err !== 'object' || !('data' in err)) return undefined;
+  const data = err.data;
+  return data && typeof data === 'object' && 'kind' in data && typeof data.kind === 'string'
+    ? data.kind
+    : undefined;
+}
+
+/** Includes legacy stage errors, not just the new typed runs.start rejection. */
+export function isMissingProviderCredentials(err: unknown): boolean {
+  if (rpcErrorKind(err) === 'provider_no_credentials') return true;
+  const text = typeof err === 'string' ? err : detailOf(err);
+  return /no active credentials/i.test(text);
 }

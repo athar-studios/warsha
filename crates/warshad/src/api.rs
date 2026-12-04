@@ -53,6 +53,10 @@ pub trait WarshaApi {
     #[method(name = "projects.github_status", with_extensions)]
     async fn project_github_status(&self) -> RpcResult<GithubStatus>;
 
+    /// Whether a runnable `git` is on `PATH` (read-only; a first-run check).
+    #[method(name = "projects.git_status", with_extensions)]
+    async fn project_git_status(&self) -> RpcResult<crate::GitStatus>;
+
     #[method(name = "projects.prepare_folder", with_extensions)]
     async fn prepare_project_folder(
         &self,
@@ -415,6 +419,14 @@ pub trait WarshaApi {
 
     #[method(name = "roles.set", with_extensions)]
     async fn set_role(&self, config: RoleRoutingConfig) -> RpcResult<()>;
+
+    /// Which routed provider has no credentials, before a run starts (read-only).
+    /// `roles` filters by role name; omitted means every routed role.
+    #[method(name = "roles.preflight", with_extensions)]
+    async fn roles_preflight(
+        &self,
+        roles: Option<Vec<String>>,
+    ) -> RpcResult<crate::PreflightReport>;
 
     // Budget
     #[method(name = "budget.show", with_extensions)]
@@ -939,6 +951,8 @@ pub struct ProviderRecord {
     pub last_test_error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_stored_key: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_read_error: Option<String>,
 }
 
 impl From<StoredProvider> for ProviderRecord {
@@ -952,6 +966,7 @@ impl From<StoredProvider> for ProviderRecord {
             last_test_at: provider.last_test_at,
             last_test_error: provider.last_test_error,
             has_stored_key: None,
+            key_read_error: None,
         }
     }
 }
@@ -1074,9 +1089,20 @@ pub struct RoutingTargetConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BudgetStatus {
     pub project_id: crate::ProjectId,
+    /// The per-run budget cap of the newest run (or the pending one before any run).
     pub budget_cents: Option<u64>,
+    /// Cumulative spend of the whole project: the sum over **all** of its runs, so
+    /// "Start over" never makes the figure drop (D-RN-E2E-BACKEND-1).
     pub spent_cents: u64,
+    /// Remaining headroom under the newest run's cap: `budget_cents - run_spent_cents`.
+    /// The per-run cap semantics are unchanged.
     pub remaining_cents: Option<u64>,
+    /// Same value as `spent_cents`, named explicitly for clients that want to be clear.
+    #[serde(default)]
+    pub project_spent_cents: u64,
+    /// What the newest run alone has spent (the figure the per-run cap is checked against).
+    #[serde(default)]
+    pub run_spent_cents: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

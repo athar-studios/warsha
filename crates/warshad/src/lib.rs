@@ -148,9 +148,16 @@ pub(crate) use runtime::{
 pub use runtime::{AgentLoopSnapshot, BackendRoutingsConfig};
 // --- end P-H1 A7 ---
 
+mod git_preflight;
+mod provider_credentials;
+pub use git_preflight::{
+    probe_git, probe_git_program, GitStatus, GIT_MISSING_KIND, GIT_MISSING_MESSAGE,
+};
 mod rpc_agents;
 mod rpc_extensions;
 mod rpc_impl;
+mod rpc_preflight;
+pub use rpc_preflight::{PreflightReport, ProviderPreflight, RolePreflight};
 mod rpc_projects;
 mod rpc_providers;
 mod rpc_roles_usage;

@@ -112,6 +112,10 @@ export const sizeTokens = {
   stripItem: '240px',
   /** Project source picker grid minimum track size. */
   sourceGridMin: '220px',
+  /** A gate artifact preview's block cap. */
+  artifactPreviewMax: '20rem',
+  /** A compact gate artifact preview's block cap. */
+  artifactPreviewCompact: '10rem',
 } as const;
 
 /** The name of a size token. */

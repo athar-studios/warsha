@@ -7,7 +7,6 @@ use reqwest::{
     Client,
 };
 use serde_json::json;
-use std::time::Duration;
 use warsha_core::{CredentialsRef, ProviderKind, ProviderQuota};
 
 /// Anthropic provider
@@ -40,9 +39,10 @@ impl AnthropicProvider {
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         headers.insert(USER_AGENT, HeaderValue::from_static("warsha/0.1"));
 
+        let http_timeout = configured_timeout("WARSHA_HTTP_TIMEOUT_SECS", DEFAULT_HTTP_TIMEOUT);
         let client = Client::builder()
             .default_headers(headers)
-            .timeout(Duration::from_secs(120))
+            .timeout(http_timeout)
             .build()
             .map_err(|e| ProviderError::Other(e.to_string()))?;
 
@@ -82,9 +82,10 @@ impl AnthropicProvider {
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         headers.insert(USER_AGENT, HeaderValue::from_static("warsha/0.1"));
 
+        let http_timeout = configured_timeout("WARSHA_HTTP_TIMEOUT_SECS", DEFAULT_HTTP_TIMEOUT);
         let client = Client::builder()
             .default_headers(headers)
-            .timeout(Duration::from_secs(120))
+            .timeout(http_timeout)
             .build()
             .map_err(|e| ProviderError::Other(e.to_string()))?;
 
@@ -202,23 +203,7 @@ impl ChatProvider for AnthropicProvider {
     async fn chat(&self, request: ChatRequest) -> Result<ChatResponse> {
         let url = format!("{}/v1/messages", self.api_base.trim_end_matches('/'));
 
-        let system = request
-            .messages
-            .iter()
-            .find(|m| m.role == MessageRole::System)
-            .map(|m| m.content.clone());
-
-        let messages: Vec<_> = request
-            .messages
-            .iter()
-            .filter(|m| m.role != MessageRole::System)
-            .map(|m| {
-                json!({
-                    "role": m.role,
-                    "content": m.content,
-                })
-            })
-            .collect();
+        let (system, messages) = crate::wire::anthropic_system_and_messages(&request.messages);
 
         let mut body = json!({
             "model": request.model,
@@ -286,23 +271,7 @@ impl ChatProvider for AnthropicProvider {
     ) -> Result<Box<dyn futures::Stream<Item = Result<ChatStreamChunk>> + Send + Unpin>> {
         let url = format!("{}/v1/messages", self.api_base.trim_end_matches('/'));
 
-        let system = request
-            .messages
-            .iter()
-            .find(|m| m.role == MessageRole::System)
-            .map(|m| m.content.clone());
-
-        let messages: Vec<_> = request
-            .messages
-            .iter()
-            .filter(|m| m.role != MessageRole::System)
-            .map(|m| {
-                json!({
-                    "role": m.role,
-                    "content": m.content,
-                })
-            })
-            .collect();
+        let (system, messages) = crate::wire::anthropic_system_and_messages(&request.messages);
 
         let mut body = json!({
             "model": request.model,

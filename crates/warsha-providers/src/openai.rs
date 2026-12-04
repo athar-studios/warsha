@@ -7,6 +7,7 @@ use reqwest::{
     Client,
 };
 use serde_json::json;
+#[cfg(test)]
 use std::time::Duration;
 use warsha_core::{CredentialsRef, ProviderKind, ProviderQuota};
 
@@ -40,9 +41,10 @@ impl OpenAIProvider {
         );
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
+        let http_timeout = configured_timeout("WARSHA_HTTP_TIMEOUT_SECS", DEFAULT_HTTP_TIMEOUT);
         let client = Client::builder()
             .default_headers(headers)
-            .timeout(Duration::from_secs(120))
+            .timeout(http_timeout)
             .build()
             .map_err(|e| ProviderError::Other(e.to_string()))?;
 
@@ -84,9 +86,10 @@ impl OpenAIProvider {
         );
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
+        let http_timeout = configured_timeout("WARSHA_HTTP_TIMEOUT_SECS", DEFAULT_HTTP_TIMEOUT);
         let client = Client::builder()
             .default_headers(headers)
-            .timeout(Duration::from_secs(120))
+            .timeout(http_timeout)
             .build()
             .map_err(|e| ProviderError::Other(e.to_string()))?;
 
@@ -133,9 +136,10 @@ impl OpenAIProvider {
         );
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
+        let http_timeout = configured_timeout("WARSHA_HTTP_TIMEOUT_SECS", DEFAULT_HTTP_TIMEOUT);
         let client = Client::builder()
             .default_headers(headers)
-            .timeout(Duration::from_secs(120))
+            .timeout(http_timeout)
             .build()
             .map_err(|e| ProviderError::Other(e.to_string()))?;
 
@@ -280,10 +284,7 @@ impl ChatProvider for OpenAIProvider {
 
         let body = json!({
             "model": request.model,
-            "messages": request.messages.iter().map(|m| json!({
-                "role": m.role,
-                "content": m.content,
-            })).collect::<Vec<_>>(),
+            "messages": crate::wire::openai_messages(&request.messages),
             "temperature": request.temperature,
             "max_tokens": request.max_tokens,
             "stream": request.stream,
@@ -323,7 +324,7 @@ impl ChatProvider for OpenAIProvider {
                         .as_str()
                         .map(parse_role)
                         .unwrap_or(MessageRole::Assistant),
-                    content: c["message"]["content"].as_str().unwrap_or("").to_string(),
+                    content: response_text(&c["message"]["content"]),
                 },
                 finish_reason: c["finish_reason"].as_str().map(|s| s.to_string()),
             })
@@ -350,10 +351,7 @@ impl ChatProvider for OpenAIProvider {
 
         let body = json!({
             "model": request.model,
-            "messages": request.messages.iter().map(|m| json!({
-                "role": m.role,
-                "content": m.content,
-            })).collect::<Vec<_>>(),
+            "messages": crate::wire::openai_messages(&request.messages),
             "temperature": request.temperature,
             "max_tokens": request.max_tokens,
             "stream": true,
@@ -487,6 +485,24 @@ fn parse_openai_stream_chunk(chunk: &[u8]) -> Result<ChatStreamChunk> {
 }
 
 /// Parse role from string
+// OpenAI-compatible gateways may return structured text parts instead of a string.
+// Do not mistake those successful responses for empty model output or expose reasoning.
+fn response_text(content: &serde_json::Value) -> String {
+    if let Some(text) = content.as_str() {
+        return text.to_owned();
+    }
+    content
+        .as_array()
+        .map(|parts| {
+            parts
+                .iter()
+                .filter(|part| matches!(part["type"].as_str(), Some("text" | "output_text")))
+                .filter_map(|part| part["text"].as_str())
+                .collect::<String>()
+        })
+        .unwrap_or_default()
+}
+
 fn parse_role(s: &str) -> MessageRole {
     match s.to_lowercase().as_str() {
         "system" => MessageRole::System,
@@ -690,6 +706,20 @@ pub async fn delete_key_with_fallback(
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compatible_response_parts_preserve_text_not_reasoning() {
+        assert_eq!(response_text(&json!("code")), "code");
+        assert_eq!(
+            response_text(&json!([
+                {"type":"thinking","text":"private reasoning"},
+                {"type":"text","text":"```html\n"},
+                {"type":"output_text","text":"<html></html>\n```"}
+            ])),
+            "```html\n<html></html>\n```"
+        );
+        assert_eq!(response_text(&serde_json::Value::Null), "");
+    }
 
     fn config_with_key() -> EnvLlmConfig {
         EnvLlmConfig {

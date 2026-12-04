@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { GateSummary, ProjectSummary, RunSummary, Stage } from '@warsha/client';
+import type { GateSummary, McpApproval, ProjectSummary, RunSummary, Stage } from '@warsha/client';
 import { useT } from '@warsha/i18n/v3';
 import {
   Badge,
@@ -13,7 +13,14 @@ import {
   TopBar,
   useToast,
 } from '@warsha/ui/v3';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import { useAction } from '../../actions';
 import { useClient, useReloadClient } from '../../app/ClientContext';
@@ -24,6 +31,12 @@ import { useSoundCues } from '../../app/useSoundCues';
 import { isDaemonHealthy, useHealth, useProjects } from '../../data';
 import { mergeRunUpdates, useRunUpdates } from '../../data/runUpdates';
 import { useNavigate, useRoute } from '../../router';
+import {
+  countWaitingDecisions,
+  bindDecisionClient,
+  getDecidedDecisionIds,
+  subscribeDecidedDecisions,
+} from '../../state';
 
 import '@warsha/ui/v3/tokens/tokens.css';
 
@@ -83,13 +96,27 @@ export function Frame({ children }: FrameProps): React.ReactElement {
   const projectsResult = useProjects();
   const healthResult = useHealth();
 
-  const [inboxCount, setInboxCount] = useState<number>(0);
+  // The Decisions badge reads the SAME selector the Decisions page lists (state.ts), over the same
+  // daemon inputs: ended runs never wait, gates count at their run's current stage, MCP asks count too.
+  const [waitingInputs, setWaitingInputs] = useState<{
+    gatesByRun: Record<string, GateSummary[]>;
+    mcpApprovals: McpApproval[];
+  }>({ gatesByRun: {}, mcpApprovals: [] });
+  const decidedIds = useSyncExternalStore(
+    subscribeDecidedDecisions,
+    getDecidedDecisionIds,
+    getDecidedDecisionIds
+  );
   const [runSnapshots, setRunsByProject] = useState<Record<string, RunSummary[]>>({});
   const [waitingRunIds, setWaitingRunIds] = useState<ReadonlySet<string>>(new Set());
   const runUpdates = useRunUpdates(client);
-  const runsByProject = useMemo(() => Object.fromEntries(
-    Object.entries(runSnapshots).map(([id, runs]) => [id, mergeRunUpdates(runs, runUpdates)])
-  ), [runSnapshots, runUpdates]);
+  const runsByProject = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(runSnapshots).map(([id, runs]) => [id, mergeRunUpdates(runs, runUpdates)])
+      ),
+    [runSnapshots, runUpdates]
+  );
   const initialModeSyncedRef = useRef(false);
 
   // Sync mode with Tauri shell config on mount if available
@@ -124,10 +151,14 @@ export function Frame({ children }: FrameProps): React.ReactElement {
     }
   }, [area, mode, setMode]);
 
+  useEffect(() => {
+    bindDecisionClient(client);
+  }, [client]);
+
   // Load runs and count inbox decisions across all projects
   useEffect(() => {
     if (!client || !projectsResult.data || projectsResult.data.length === 0) {
-      setInboxCount(0);
+      setWaitingInputs({ gatesByRun: {}, mcpApprovals: [] });
       setRunsByProject({});
       return;
     }
@@ -138,7 +169,7 @@ export function Frame({ children }: FrameProps): React.ReactElement {
 
     const loadData = async (): Promise<void> => {
       const runsMap: Record<string, RunSummary[]> = {};
-      let totalWaiting = 0;
+      const gatesMap: Record<string, GateSummary[]> = {};
       const waitingIds = new Set<string>();
 
       await Promise.all(
@@ -159,10 +190,9 @@ export function Frame({ children }: FrameProps): React.ReactElement {
 
               try {
                 const gates = await client.getGates(run.id);
+                gatesMap[run.id] = gates;
                 // Amendment §5.5-b: only count the gate at the run's current stage
-                const waiting = countPendingGatesAtCurrentStage(gates, run.stage);
-                totalWaiting += waiting;
-                if (waiting > 0) waitingIds.add(run.id);
+                if (countPendingGatesAtCurrentStage(gates, run.stage) > 0) waitingIds.add(run.id);
               } catch {
                 // Ignore gate query failure for single run
               }
@@ -173,9 +203,20 @@ export function Frame({ children }: FrameProps): React.ReactElement {
         })
       );
 
+      // MCP asks are part of the Decisions list, so they are part of its badge. A daemon without the
+      // queue, or a failed read, contributes none — the same answer the page shows in that case.
+      let approvals: McpApproval[] = [];
+      try {
+        if (typeof client.mcpApprovalsList === 'function') {
+          approvals = await client.mcpApprovalsList();
+        }
+      } catch {
+        approvals = [];
+      }
+
       if (active) {
         setRunsByProject(runsMap);
-        setInboxCount(totalWaiting);
+        setWaitingInputs({ gatesByRun: gatesMap, mcpApprovals: approvals });
         setWaitingRunIds(waitingIds);
         // runs.start returns before intake finishes; project actions also update the
         // daemon independently of this frame. Read authoritative rows, never infer
@@ -192,6 +233,18 @@ export function Frame({ children }: FrameProps): React.ReactElement {
     };
   }, [client, projectsResult.data]);
 
+  const inboxCount = useMemo(
+    () =>
+      countWaitingDecisions({
+        projects: projectsResult.data,
+        runsByProject,
+        gatesByRun: waitingInputs.gatesByRun,
+        mcpApprovals: waitingInputs.mcpApprovals,
+        decidedIds,
+      }),
+    [projectsResult.data, runsByProject, waitingInputs, decidedIds]
+  );
+
   // R-UI-3 D2-e: the two optional cues observe the numbers this screen already computes (`inboxCount`,
   // `runsByProject`) and never add a refresh of their own — no polling, no subscription, no new RPC. The cue is
   // an addition to the inbox badge / run status chip, never a replacement (D2-d).
@@ -205,8 +258,7 @@ export function Frame({ children }: FrameProps): React.ReactElement {
     let activeClient = client;
 
     // Detect Tauri runtime cleanly
-    const isTauri =
-      typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+    const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
     if (isTauri) {
       // In Tauri: if no client OR health fails, invoke retry_daemon first

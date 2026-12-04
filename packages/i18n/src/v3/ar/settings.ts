@@ -90,6 +90,8 @@ export default {
   'settings.providers.add': 'أضف مزوّدًا',
   'settings.providers.empty.title': 'لا يوجد مزوّدون بعد',
   'settings.providers.empty.desc': 'أضف مزوّد ذكاء اصطناعي لبدء العمل مع فريقك.',
+  'settings.providers.test.never': 'لم يُختبر بعد',
+  'settings.providers.auth.unreadable': 'تعذّر قراءة المفتاح — أدخله مجددًا',
   'settings.providers.test': 'اختبر الاتصال',
   'settings.providers.test.ok': 'الاتصال سليم',
   'settings.providers.test.fail': 'فشل الاختبار',

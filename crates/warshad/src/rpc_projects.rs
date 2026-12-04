@@ -43,6 +43,8 @@ impl WarshaRpc {
         repo_url: Option<String>,
     ) -> RpcResult<Project> {
         self.authorize(ext, "projects.create").await?;
+        // Typed, actionable refusal instead of the raw spawn error (D-RN-E2E-BACKEND-1).
+        crate::git_preflight::ensure_git_available().await?;
         let id = ProjectId::new();
         let validated_repo_path = match repo_path
             .as_deref()
@@ -114,6 +116,14 @@ impl WarshaRpc {
         Ok(project)
     }
 
+    pub(crate) async fn project_git_status_impl(
+        &self,
+        ext: &RpcExtensions,
+    ) -> RpcResult<crate::GitStatus> {
+        self.authorize(ext, "projects.git_status").await?;
+        Ok(crate::git_preflight::probe_git().await)
+    }
+
     pub(crate) async fn project_github_status_impl(
         &self,
         ext: &RpcExtensions,
@@ -138,6 +148,7 @@ impl WarshaRpc {
         name: String,
     ) -> RpcResult<PreparedFolder> {
         self.authorize(ext, "projects.prepare_folder").await?;
+        crate::git_preflight::ensure_git_available().await?;
         let trimmed_parent = parent_dir.trim();
         if trimmed_parent.is_empty() {
             return Err(rpc_invalid_params("parent_dir must not be empty"));
@@ -165,6 +176,7 @@ impl WarshaRpc {
     ) -> RpcResult<PreparedFolder> {
         self.authorize(ext, "projects.prepare_existing_folder")
             .await?;
+        crate::git_preflight::ensure_git_available().await?;
         let trimmed = path.trim();
         if trimmed.is_empty() {
             return Err(rpc_invalid_params("path must not be empty"));
@@ -238,6 +250,7 @@ impl WarshaRpc {
         folder_name: Option<String>,
     ) -> RpcResult<ClonedRepo> {
         self.authorize(ext, "projects.clone_repo").await?;
+        crate::git_preflight::ensure_git_available().await?;
         let dest_parent = self.resolve_projects_parent_dir(parent_dir).await?;
         let token = self.resolve_github_token().await.map(|(t, _)| t);
         let (cloned_path, clean_repo_url) = warsha_pipeline::worktree::clone_repository(
