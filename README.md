@@ -8,19 +8,19 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-FFD60A.svg" alt="License: PolyForm Noncommercial 1.0.0"></a>
-  <img src="https://img.shields.io/badge/version-0.4.0-0E0E0E.svg" alt="Version 0.4.0">
+  <img src="https://img.shields.io/badge/version-0.4.1-0E0E0E.svg" alt="Version 0.4.1">
   <a href="https://github.com/athar-studios/warsha/releases"><img src="https://img.shields.io/github/v/release/athar-studios/warsha?color=0E0E0E&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/status-early%20development-0E0E0E.svg" alt="Status: early development">
 </p>
 
 <p align="center">
   <b>Website:</b> <a href="https://warsha-dev.pages.dev/">warsha-dev.pages.dev</a> ·
-  <b>Download:</b> <a href="https://github.com/athar-studios/warsha/releases/tag/v0.4.0">Warsha 0.4.0</a>
+  <b>Download:</b> <a href="https://github.com/athar-studios/warsha/releases/tag/v0.4.1">Warsha 0.4.1</a>
 </p>
 
 > [!WARNING]
-> **Status: version 0.4.0 is published — and it is an early preview.** You can
-> [download it](https://github.com/athar-studios/warsha/releases/tag/v0.4.0) for Windows, macOS and
+> **Status: version 0.4.1 is published — and it is an early preview.** You can
+> [download it](https://github.com/athar-studios/warsha/releases/tag/v0.4.1) for Windows, macOS and
 > Linux. Please know before you install: the installers are **not signed yet**, and there is **no
 > in-app auto-update yet** — you will download the next version by hand. See
 > [Verified today](#verified-today) and the [Roadmap](#roadmap).
@@ -36,15 +36,15 @@ Warsha ("workshop" in Arabic) is a local-first desktop app that works like a sma
 
 ## Download
 
-**[Warsha 0.4.0 — download page](https://github.com/athar-studios/warsha/releases/tag/v0.4.0)**
+**[Warsha 0.4.1 — download page](https://github.com/athar-studios/warsha/releases/tag/v0.4.1)**
 
 All builds are 64-bit (x86_64 / amd64):
 
 | Your system | File to download |
 |---|---|
-| Windows | `Warsha_0.4.0_x64-setup.exe` (or the `.msi` installer) |
-| macOS (Intel) | `Warsha_0.4.0_x64.dmg` |
-| Linux | `Warsha_0.4.0_amd64.AppImage` (portable), `.deb` (Debian/Ubuntu), or `.rpm` (Fedora/RHEL) |
+| Windows | `Warsha_0.4.1_x64-setup.exe` (or the `.msi` installer) |
+| macOS (Intel) | `Warsha_0.4.1_x64.dmg` |
+| Linux | `Warsha_0.4.1_amd64.AppImage` (portable), `.deb` (Debian/Ubuntu), or `.rpm` (Fedora/RHEL) |
 | Command line only | the standalone `warsha` and `warshad` binaries for Linux, macOS and Windows |
 
 The installers are **not signed yet**, so Windows and macOS may warn you during install — that is
@@ -117,7 +117,7 @@ flowchart TB
 ## Quick start
 
 1. **Download and install.** Get the file for your system from the
-   [0.4.0 download page](https://github.com/athar-studios/warsha/releases/tag/v0.4.0) and run it.
+   [0.4.1 download page](https://github.com/athar-studios/warsha/releases/tag/v0.4.1) and run it.
    The installers are unsigned, so your system may ask you to confirm before installing.
 2. **Pick your language** (Arabic or English) when the app opens for the first time.
 3. **Connect your AI.** Add the AI you already have: an API key — one-click defaults for OpenRouter, DeepSeek, Kimi, GLM and Qwen, or any other endpoint (OpenAI, Anthropic) entered by its own URL — or a model running on your own computer (Ollama, LM Studio; the local adapter ignores the key field, but the form still asks for one). Official coding tools you already use (Claude Code, Codex CLI, Gemini CLI, Cursor CLI) are detected on your PATH but not yet driven by the pipeline. Keys are kept in your system's secure keychain — see the [FAQ](#which-ai-subscriptions-work) for what does and does not work today.
